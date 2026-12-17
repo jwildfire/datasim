@@ -28,11 +28,17 @@ jobs:
           r-version: release
           use-public-rspm: true
 
-      # Packages come from CRAN; workr comes from the Remotes field in DESCRIPTION.
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          extra-packages: any::rcmdcheck
-          needs: check
+      # Packages come from CRAN, through the package manager setup-r sets;
+      # workr comes from the Remotes field in DESCRIPTION. pak is installed
+      # here, not with r-lib/actions/setup-r-dependencies: that action holds
+      # a Quarto step from quarto-dev/quarto-actions, which is outside the
+      # actions this repository allows.
+      - name: Install dependencies
+        shell: Rscript {0}
+        run: |
+          install.packages("pak")
+          pak::local_install_deps(dependencies = TRUE)
+          pak::pkg_install("rcmdcheck")
 
       - uses: r-lib/actions/check-r-package@v2
         with:
