@@ -1,0 +1,142 @@
+ok_files <- function() {
+  list(
+    "study/study.yaml" = study_yaml(paste0(
+      "  - name: datasim::Call\n    output: go\n    params:\n      workflow: rec\n",
+      "      with: {note: \"'x'\"}\n"
+    ), calls = "[rec]"),
+    "leaf/rec.yaml" = rec_leaf
+  )
+}
+
+expect_invalid <- function(files, pattern) {
+  expect_error(ds_workflows(write_workflows(files)), pattern)
+}
+
+test_that("a valid set loads", {
+  wf <- ds_workflows(write_workflows(ok_files()))
+  expect_s3_class(wf, "datasim_workflows")
+  expect_setequal(names(wf$workflows), c("study", "rec"))
+  expect_equal(names(wf$tables), "rec")
+})
+
+test_that("the shipped workflows load", {
+  wf <- ds_workflows()
+  expect_true(all(c("study", "site", "participant", "raw_subj", "snapshot") %in% names(wf$workflows)))
+  expect_output(print(wf), "workflows")
+})
+
+test_that("ids must be unique", {
+  f <- ok_files()
+  f[["event/rec.yaml"]] <- sub("Type: leaf", "Type: event", rec_leaf)
+  expect_invalid(f, "id used by more than one file")
+})
+
+test_that("callees must exist", {
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("workflow: rec", "workflow: nowhere", f[["study/study.yaml"]])
+  expect_invalid(f, "calls unknown workflow 'nowhere'")
+})
+
+test_that("declared Reads, Appends and Calls must match the steps", {
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("Calls: [rec]", "Calls: []", f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "meta\\$Calls declares \\[\\] but the steps call \\[rec\\]")
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("Reads: [ev]", "Reads: [ev, rec]", rec_leaf, fixed = TRUE)
+  expect_invalid(f, "meta\\$Reads declares \\[ev, rec\\] but the steps read \\[ev\\]")
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("Appends: [rec]", "Appends: []", rec_leaf, fixed = TRUE)
+  expect_invalid(f, "meta\\$Appends declares \\[\\] but the steps append to \\[rec\\]")
+})
+
+test_that("forbidden functions are refused", {
+  for (bad in c("random()", "now()", "current_date", "uuid()", "setseed(0.5)",
+                "row_number() OVER (PARTITION BY ev.event_id)")) {
+    f <- ok_files()
+    f[["leaf/rec.yaml"]] <- sub("CAST(ev.note AS VARCHAR)", paste0("CAST(", bad, " AS VARCHAR)"), rec_leaf, fixed = TRUE)
+    expect_invalid(f, "draw with u\\(\\)")
+  }
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("note: \"'x'\"", "note: \"CAST(random() AS VARCHAR)\"", f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "study/go: with note uses random")
+})
+
+test_that("parameters workr would rewrite are refused", {
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("workflow: rec\n", "workflow: rec\n      where: Description\n",
+                                 f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "is a meta key or step output name")
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("workflow: rec\n", "workflow: rec\n      where: expr(1)\n",
+                                 f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "may not start with expr")
+})
+
+test_that("only Sql and Call steps with known parameters are allowed", {
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("datasim::Call", "base::print", f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "step must be datasim::Sql or datasim::Call")
+  f <- ok_files()
+  f[["study/study.yaml"]] <- sub("workflow: rec\n", "workflow: rec\n      loop: 3\n",
+                                 f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "unknown parameter\\(s\\) loop")
+})
+
+test_that("a leaf needs a table, and the folder must match Type", {
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("table:\n  name: rec\n", "nottable:\n  name: rec\n", rec_leaf, fixed = TRUE)
+  expect_invalid(f, "a leaf declares the table it appends")
+  f <- ok_files()
+  f[["site/rec.yaml"]] <- f[["leaf/rec.yaml"]]
+  f[["leaf/rec.yaml"]] <- NULL
+  expect_invalid(f, "meta\\$Type is 'leaf' but the file is in folder 'site'")
+})
+
+test_that("unknown parameters and bad values are refused at run time", {
+  wf <- ds_workflows(write_workflows(ok_files()))
+  expect_error(ds_run(list(nope = 1), workflows = wf), "Unknown parameter")
+  expect_error(ds_run(list(n_kids = 1.5), workflows = wf), "whole number")
+  expect_error(ds_run(seed = 1.5, workflows = wf), "whole number")
+})
+
+test_that("only a table's leaf appends to it, and always BY NAME", {
+  f <- ok_files()
+  f[["study/study.yaml"]] <- study_yaml(paste0(
+    "  - name: datasim::Sql\n    output: go\n    params:\n",
+    "      sql: INSERT INTO rec BY NAME SELECT ev.event_id, ev.event_dt AS entered_dt FROM ev\n"
+  ), appends = "[rec]")
+  expect_invalid(f, "study: appends to rec, which only its leaf rec may append to")
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("INSERT INTO rec BY NAME", "INSERT INTO rec", rec_leaf, fixed = TRUE)
+  expect_invalid(f, "write INSERT INTO rec BY NAME")
+})
+
+test_that("quoted or schema-qualified reads count, and unknown tables are refused", {
+  for (from in c("\"rec\"", "main.rec")) {
+    f <- ok_files()
+    f[["leaf/rec.yaml"]] <- sub("FROM (SELECT * FROM ev) ev", paste0("FROM (SELECT * FROM ev) ev CROSS JOIN ", from, " x"),
+                               rec_leaf, fixed = TRUE)
+    expect_invalid(f, "meta\\$Reads declares \\[ev\\] but the steps read \\[ev, rec\\]")
+  }
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("FROM (SELECT * FROM ev) ev", "FROM (SELECT * FROM ev) ev CROSS JOIN nosuch",
+                             rec_leaf, fixed = TRUE)
+  expect_invalid(f, "rec: reads nosuch, which is not a declared table")
+})
+
+test_that("an E'' string does not hide the rest of the statement", {
+  f <- ok_files()
+  f[["leaf/rec.yaml"]] <- sub("CAST(ev.note AS VARCHAR)", "E'p\\';q'", rec_leaf, fixed = TRUE)
+  wf <- ds_workflows(write_workflows(f))
+  r <- ds_run(workflows = wf)
+  on.exit(ds_close(r))
+  expect_equal(ds_table(r, "rec")$note, "p';q")
+})
+
+test_that("file reads, session statements and quoted calls are refused", {
+  for (bad in c("(SELECT count(*) FROM read_csv('probe.csv'))", "\"random\"()", "transaction_timestamp()")) {
+    f <- ok_files()
+    f[["leaf/rec.yaml"]] <- sub("CAST(ev.note AS VARCHAR)", paste0("CAST(", bad, " AS VARCHAR)"), rec_leaf, fixed = TRUE)
+    expect_invalid(f, "draw with u\\(\\)")
+  }
+})

@@ -1,0 +1,93 @@
+# engine_json(wfs): what the JavaScript engine (site/engine/datasim-engine.mjs)
+# needs to run a workflow set: every workflow (meta and steps), the declared
+# and reference tables, the draw macros, the root parameters and the package
+# version. Used by tools/build-site-data.R (for site/data/engine.json) and by
+# the parity check (for its fixture workflows). Needs the datasim package
+# loaded.
+
+engine_json <- function(wfs) {
+  `%||%` <- function(a, b) if (is.null(a)) b else a
+  # The text conversion and the SQL splitter of the R engine itself, so the
+  # JavaScript engine runs exactly the same text.
+  sql_text <- getFromNamespace("sql_text", "datasim")
+  sql_split <- getFromNamespace("sql_split", "datasim")
+
+  list_field <- function(x) I(as.character(unlist(x)))
+  meta_json <- function(m) {
+    for (k in c("Reads", "Appends", "Calls", "Creates")) {
+      if (!is.null(m[[k]])) m[[k]] <- list_field(m[[k]])
+    }
+    m
+  }
+  step_json <- function(st, i) {
+    p <- st$params %||% list()
+    out <- list(name = st$name, output = st$output %||% paste0("step", i))
+    params <- list()
+    for (nm in names(p)) {
+      if (nm == "with") {
+        params$with <- lapply(p$with, sql_text)
+      } else {
+        params[[nm]] <- sql_text(p[[nm]])
+      }
+    }
+    out$params <- params
+    if (identical(st$name, "datasim::Sql")) {
+      # The statements exactly as the R engine splits them, so the
+      # JavaScript engine needs no SQL splitter.
+      out$statements <- I(sql_split(sql_text(p$sql)))
+    }
+    out
+  }
+
+  workflows <- lapply(names(wfs$workflows), function(id) {
+    w <- wfs$workflows[[id]]
+    list(
+      id = id,
+      level = w$level,
+      file = paste("inst", "workflows", w$level, basename(w$file), sep = "/"),
+      meta = meta_json(w$meta),
+      steps = lapply(seq_along(w$steps), function(i) step_json(w$steps[[i]], i))
+    )
+  })
+  names(workflows) <- names(wfs$workflows)
+
+  col_json <- function(c) {
+    list(name = c$name, type = c$type, gsm = c$gsm %||% NA_character_, internal = isTRUE(c$internal))
+  }
+  tables <- unname(lapply(wfs$tables, function(tb) {
+    list(name = tb$name, gsm = tb$gsm %||% tb$name, leaf = tb$leaf, columns = lapply(tb$columns, col_json))
+  }))
+  reference <- unname(lapply(wfs$reference, function(r) {
+    list(
+      id = r$id, name = r$name,
+      columns = lapply(r$columns, function(c) list(name = c$name, type = c$type)),
+      # Values as the text the R engine casts (as.character of the YAML value).
+      rows = lapply(r$rows, function(row) lapply(row, function(x) if (is.null(x)) NULL else as.character(x)))
+    )
+  }))
+
+  macros_file <- system.file("sql", "macros.sql", package = "datasim")
+  macros <- paste(readLines(macros_file, warn = FALSE), collapse = "\n")
+
+  root <- names(wfs$workflows)[vapply(wfs$workflows, function(w) identical(w$level, "study"), logical(1))]
+  pdecl <- wfs$workflows[[root]]$meta$Params %||% list()
+  params <- lapply(pdecl, function(d) {
+    list(
+      type = d$type %||% "string",
+      default = d$default,
+      description = if (is.character(d$description)) d$description else ""
+    )
+  })
+
+  list(
+    format = "datasim-engine/1",
+    version = as.character(utils::packageVersion("datasim")),
+    root = root,
+    params = params,
+    macros = macros,
+    macro_statements = I(sql_split(macros)),
+    tables = tables,
+    reference = reference,
+    workflows = workflows
+  )
+}

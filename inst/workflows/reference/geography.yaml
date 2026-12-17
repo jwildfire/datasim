@@ -1,0 +1,18 @@
+meta:
+  Type: reference
+  ID: geography
+  Description: Site locations; a site draws one row.
+table:
+  name: geography
+  columns:
+    - {name: geo_n, type: INTEGER}
+    - {name: country, type: VARCHAR}
+    - {name: state, type: VARCHAR}
+    - {name: city, type: VARCHAR}
+rows:
+  - [1, UK, Greater London, London]
+  - [2, UK, Buckinghamshire, Milton Keynes]
+  - [3, US, CA, Foster City]
+  - [4, US, PA, Newtown Square]
+  - [5, Japan, Kanto, Tokyo]
+  - [6, Japan, Kumamoto Prefecture, Kumamoto]

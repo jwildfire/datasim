@@ -1,0 +1,78 @@
+meta:
+  Type: study
+  ID: study
+  Description: >-
+    Parity fixture, not a study. Records the root event, makes n_kids kid
+    events, and runs the engine's `when` and error paths: a Call skipped by
+    a false `when`, one skipped by a NULL `when`, and, by mode, a NULL key
+    behind a `where` that reads the event id (mode 1), a duplicate key
+    (mode 2) and a chain that never stops (mode 3).
+  Reads: [ev]
+  Appends: []
+  Calls: [chain, kid, rec]
+  Params:
+    n_kids: {type: integer, default: 6, description: Kid events.}
+    prob: {type: number, default: 0.5, description: A rate.}
+    start_dt: {type: date, default: "2024-01-01", description: The root event's date.}
+    label: {type: string, default: x, description: A label.}
+    mode: {type: integer, default: 0, description: Which error path to take (0 for none).}
+steps:
+  - name: datasim::Call
+    output: root_record
+    params:
+      workflow: rec
+      with:
+        note: ev.label
+  - name: datasim::Call
+    output: kids
+    params:
+      workflow: kid
+      as: kid
+      repeat: ev.n_kids
+      when: n_kids > 0
+      with:
+        note: "'kid ' || CAST(ev.rep AS VARCHAR)"
+        event_dt: ev.event_dt + ev.rep
+  - name: datasim::Call
+    output: never_run
+    params:
+      workflow: rec
+      as: never
+      when: prob > 2
+      with:
+        note: "'never'"
+  - name: datasim::Call
+    output: unknown_when
+    params:
+      workflow: rec
+      as: unknown
+      when: CASE WHEN mode = 9 THEN true END
+      with:
+        note: "'unknown'"
+  - name: datasim::Call
+    output: null_key
+    params:
+      workflow: rec
+      as: g
+      repeat: "3"
+      key: CASE WHEN rep > 1 THEN rep END
+      where: u(ev.event_id, 'keep') < 2
+      when: mode = 1
+      with:
+        note: "'g'"
+  - name: datasim::Call
+    output: duplicate_key
+    params:
+      workflow: rec
+      as: d
+      repeat: "2"
+      key: "1"
+      when: mode = 2
+      with:
+        note: "'d'"
+  - name: datasim::Call
+    output: endless
+    params:
+      workflow: chain
+      as: link
+      when: mode = 3

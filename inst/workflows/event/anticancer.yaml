@@ -1,0 +1,23 @@
+meta:
+  Type: event
+  ID: anticancer
+  Description: >-
+    New anticancer therapy of one dosed participant who left the study early:
+    one or two therapies, each its own event, started after the first dose
+    and in the last 30 days on study.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_anticancer]
+steps:
+  - name: datasim::Call
+    output: anticancer_records
+    params:
+      workflow: raw_anticancer
+      as: anticancer
+      repeat: "u_int(ev.event_id, 'n_anticancer', 1, 2)"
+      with:
+        event_dt: >-
+          u_date(ev.event_id, 'start_day',
+                 least(ev.end_dt, greatest(ev.first_dose_dt + 1, ev.end_dt - 30)), ev.end_dt)
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)

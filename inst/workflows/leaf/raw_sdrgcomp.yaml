@@ -1,0 +1,38 @@
+meta:
+  Type: leaf
+  ID: raw_sdrgcomp
+  Description: >-
+    The end of treatment record (Raw_SDRGCOMP) of one dosed participant whose
+    time on study has ended: sdrgyn Y when the participant completed, N with
+    the reason otherwise.
+  Reads: [ev]
+  Appends: [raw_sdrgcomp]
+  Calls: []
+table:
+  name: raw_sdrgcomp
+  gsm: Raw_SDRGCOMP
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: sdrgyn, type: VARCHAR}
+    - {name: sdrgreas, type: VARCHAR, description: Reason treatment ended early; blank when completed.}
+    - {name: phase, type: VARCHAR}
+    - {name: sdrgend_dt, type: DATE, description: Last day of study treatment.}
+    - {name: mincreated_dts, type: TIMESTAMP}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_sdrgcomp BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          CASE WHEN ev.end_detail = '' THEN 'Y' ELSE 'N' END AS sdrgyn,
+          ev.end_detail AS sdrgreas,
+          'Treatment' AS phase,
+          ev.event_dt AS sdrgend_dt,
+          CAST(ev.event_dt + ev.entry_lag AS TIMESTAMP) AS mincreated_dts,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

@@ -1,0 +1,49 @@
+meta:
+  Type: event
+  ID: deviations
+  Description: >-
+    Protocol deviations of one enrolled participant. Time on study, from
+    enrollment to the participant's end, is cut into 30-day slots; each slot
+    has a deviation with chance pd_rate, so pd_rate is the expected number
+    per 30 days; its term is drawn from pd_terms. A participant enrolled despite a failed eligibility
+    criterion (ie_failed_n) also gets, with chance 0.5, a deviation for that
+    criterion dated the enrollment day.
+  Reads: [ev, ie_criteria, pd_terms]
+  Appends: []
+  Calls: [raw_pd]
+steps:
+  - name: datasim::Call
+    output: deviation_slots
+    params:
+      workflow: raw_pd
+      as: pd
+      repeat: "CAST(floor((ev.end_dt - ev.enroll_dt) / 30) AS INTEGER)"
+      where: "u(ev.event_id, 'occurs') < ev.pd_rate"
+      with:
+        event_dt: "ev.enroll_dt + (ev.rep - 1) * 30 + u_int(ev.event_id, 'day', 0, 29)"
+        pd_category: >-
+          (SELECT t.category FROM pd_terms t
+           WHERE t.term_n = u_int(ev.event_id, 'term', 1, (SELECT count(*) FROM pd_terms)))
+        pd_description: >-
+          (SELECT t.description FROM pd_terms t
+           WHERE t.term_n = u_int(ev.event_id, 'term', 1, (SELECT count(*) FROM pd_terms)))
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+  - name: datasim::Call
+    output: eligibility_deviation
+    params:
+      workflow: raw_pd
+      as: pd
+      key: "'eligibility'"
+      where: "ev.ie_failed_n IS NOT NULL AND u(ev.event_id, 'reported') < 0.5"
+      with:
+        event_dt: ev.enroll_dt
+        pd_category: >-
+          (SELECT c.iecat || ' Criteria' FROM ie_criteria c WHERE c.crit_n = ev.ie_failed_n)
+        pd_description: >-
+          (SELECT CASE WHEN c.iecat = 'Inclusion'
+                       THEN 'Enrolled although inclusion criterion ' || c.ietestcd || ' was not met: '
+                       ELSE 'Enrolled although exclusion criterion ' || c.ietestcd || ' applied: ' END
+                  || c.ietest
+           FROM ie_criteria c WHERE c.crit_n = ev.ie_failed_n)
+        entry_lag: "u_int(ev.event_id, 'entry_lag', 7, 60)"

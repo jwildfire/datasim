@@ -1,0 +1,20 @@
+meta:
+  Type: event
+  ID: kid
+  Description: One kid event; records itself, and with chance prob a grandchild.
+  Reads: [ev]
+  Appends: []
+  Calls: [rec]
+steps:
+  - name: datasim::Call
+    output: record
+    params:
+      workflow: rec
+  - name: datasim::Call
+    output: grandchild_record
+    params:
+      workflow: rec
+      as: grandchild
+      where: u(ev.event_id, 'grandchild') < ev.prob
+      with:
+        note: "'grandchild of ' || ev.note"

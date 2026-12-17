@@ -1,0 +1,51 @@
+meta:
+  Type: study
+  ID: study
+  Description: >-
+    The study. Writes the study record, then opens the sites; each site
+    screens its participants.
+  Reads: [ev, geography]
+  Appends: []
+  Calls: [raw_study, site]
+  Params:
+    study_id: {type: string, default: DS-001, description: "Study identifier, the studyid of every table."}
+    n_participants: {type: integer, default: 100, description: Participants screened.}
+    n_sites: {type: integer, default: 10, description: Sites.}
+    start_dt: {type: date, default: "2024-01-01", description: First day of the study.}
+    months: {type: integer, default: 12, description: Length of the study in calendar months; the study ends the day before start_dt plus months.}
+    enroll_months: {type: integer, default: 6, description: "Length of the enrollment period in calendar months; a value above months counts as months, so enrollment never runs past the study end."}
+    screen_fail_rate: {type: number, default: 0.25, description: Share of screened participants who fail screening.}
+    ae_rate: {type: number, default: 0.5, description: Adverse events per participant per 30 days on study (at most 3).}
+    conmed_prob: {type: number, default: 0.4, description: Chance that an adverse event is treated with concomitant medication.}
+    visit_gap_days: {type: integer, default: 28, description: Days between scheduled visits; planned time on study is 7 gaps from first dose.}
+    entry_lag_mean: {type: number, default: 4, description: Mean days from an activity to its data entry, before the site factor.}
+    query_rate: {type: number, default: 0.25, description: Chance that an entered form raises a data query; a re-query follows an answer with chance query_rate / 2.}
+    death_rate: {type: number, default: 0.05, description: Share of enrolled participants whose drawn fate is death on study; one whose death would fall after the study end is still on study then.}
+    dropout_rate: {type: number, default: 0.15, description: Share of enrolled participants who leave the study early.}
+    ie_violation_rate: {type: number, default: 0.05, description: Share of enrolled participants enrolled although one eligibility criterion was not met.}
+    pd_rate: {type: number, default: 0.25, description: Protocol deviations per enrolled participant per 30 days on study (at most 1).}
+    consent_withdrawal_share: {type: number, default: 0.4, description: Share of participants leaving early (other than by death) who withdraw consent; the rest are lost to follow-up.}
+    anticancer_prob: {type: number, default: 0.5, description: Chance that a dosed participant who leaves early or dies starts new anticancer therapy before leaving.}
+steps:
+  - name: datasim::Call
+    output: study_record
+    params:
+      workflow: raw_study
+  - name: datasim::Call
+    output: sites
+    params:
+      workflow: site
+      as: site
+      repeat: ev.n_sites
+      with:
+        site_num: ev.rep
+        invid: "'0X' || lpad(CAST(ev.rep AS VARCHAR), 3, '0')"
+        geo_n: "u_int(ev.event_id, 'geography', 1, (SELECT count(*) FROM geography))"
+        country: >-
+          (SELECT g.country FROM geography g
+           WHERE g.geo_n = u_int(ev.event_id, 'geography', 1, (SELECT count(*) FROM geography)))
+        site_active_dt: "ev.start_dt + u_int(ev.event_id, 'activation_day', 0, least(90, least(ev.enroll_months, ev.months) * 15))"
+        event_dt: "ev.start_dt + u_int(ev.event_id, 'activation_day', 0, least(90, least(ev.enroll_months, ev.months) * 15))"
+        site_lag_factor: "0.5 + 1.5 * u(ev.event_id, 'lag_factor')"
+        study_end_dt: "CAST(ev.start_dt + to_months(ev.months) AS DATE) - 1"
+        enroll_end_dt: "CAST(ev.start_dt + to_months(least(ev.enroll_months, ev.months)) AS DATE) - 1"

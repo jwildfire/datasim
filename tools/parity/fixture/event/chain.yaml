@@ -1,0 +1,13 @@
+meta:
+  Type: event
+  ID: chain
+  Description: Calls itself with no `where`, so it never stops; max_depth ends it.
+  Reads: [ev]
+  Appends: []
+  Calls: [chain]
+steps:
+  - name: datasim::Call
+    output: again
+    params:
+      workflow: chain
+      as: link

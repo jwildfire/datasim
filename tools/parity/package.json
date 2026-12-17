@@ -1,0 +1,9 @@
+{
+  "name": "datasim-parity",
+  "private": true,
+  "description": "Local check that the JavaScript engine and the R engine make the same rows. Not part of the site or the R package.",
+  "type": "module",
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0"
+  }
+}

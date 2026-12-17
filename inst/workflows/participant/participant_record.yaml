@@ -1,0 +1,105 @@
+meta:
+  Type: participant
+  ID: participant_record
+  Description: >-
+    Everything recorded about one participant, in the order of a
+    participant's life: screening, the enrollment decision, the visits (the
+    Screening visit for every screened participant, later visits for dosed
+    participants only), then for enrolled participants adverse events and
+    protocol deviations, new anticancer therapy, the end of treatment and
+    the end of study. A participant still on study when the
+    study ends is closed out on the study's last day. Treatment that
+    reaches the End of Treatment visit ends there (the visit writes that
+    record); otherwise it ends on the participant's last day. The
+    participant record comes last, so it can count time on treatment to
+    the end of treatment record; it is still entered on the screening day.
+    Later domains add a Call here.
+  Reads: [ev, ie_criteria, visit_plan]
+  Appends: []
+  Calls: [raw_subj, screening, enrollment, visit_schedule, adverse_events, deviations, anticancer, treatment_end, study_end]
+steps:
+  # ie_failed_n is the eligibility criterion this participant fails: one for
+  # every screen failure, and for the share ie_violation_rate of enrolled
+  # participants; NULL otherwise. The deviations Call below repeats the same
+  # draws on the same id, so both see the same criterion.
+  - name: datasim::Call
+    output: screening_record
+    params:
+      workflow: screening
+      with:
+        event_dt: ev.screen_dt
+        ie_failed_n: >-
+          CASE WHEN NOT ev.enrolled OR u(ev.event_id, 'ie_violation') < ev.ie_violation_rate
+               THEN u_int(ev.event_id, 'ie_failed_criterion', 1, (SELECT count(*) FROM ie_criteria)) END
+  - name: datasim::Call
+    output: enrollment_decision
+    params:
+      workflow: enrollment
+      as: enrollment
+      with:
+        event_dt: ev.screen_dt + ev.enroll_lag
+  - name: datasim::Call
+    output: visits
+    params:
+      workflow: visit_schedule
+  - name: datasim::Call
+    output: adverse_event_slots
+    params:
+      workflow: adverse_events
+      where: ev.enrolled
+  - name: datasim::Call
+    output: protocol_deviations
+    params:
+      workflow: deviations
+      where: ev.enrolled
+      with:
+        ie_failed_n: >-
+          CASE WHEN NOT ev.enrolled OR u(ev.event_id, 'ie_violation') < ev.ie_violation_rate
+               THEN u_int(ev.event_id, 'ie_failed_criterion', 1, (SELECT count(*) FROM ie_criteria)) END
+  - name: datasim::Call
+    output: new_anticancer_therapy
+    params:
+      workflow: anticancer
+      where: >-
+        ev.first_dose_dt IS NOT NULL AND ev.end_reason IN ('dropout', 'death')
+        AND u(ev.event_id, 'anticancer') < ev.anticancer_prob
+  - name: datasim::Call
+    output: end_of_treatment
+    params:
+      workflow: treatment_end
+      as: treatment_end
+      where: >-
+        ev.first_dose_dt IS NOT NULL
+        AND ev.first_dose_dt
+            + (SELECT p.visit_gaps FROM visit_plan p WHERE p.visnam = 'End of Treatment')
+              * CAST(ev.visit_gap_days AS INTEGER) > ev.end_dt
+      with:
+        event_dt: ev.end_dt
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+        end_detail: >-
+          CASE WHEN ev.end_reason = 'death' THEN 'Death'
+               WHEN ev.end_reason = 'completed' THEN ''
+               WHEN ev.end_reason = 'ongoing' THEN 'Study Terminated by Sponsor'
+               WHEN u(ev.parent_id, 'withdraws_consent') < ev.consent_withdrawal_share THEN 'Withdrew Consent'
+               ELSE 'Lost to Follow-Up' END
+  - name: datasim::Call
+    output: end_of_study
+    params:
+      workflow: study_end
+      as: study_end
+      where: ev.enrolled
+      with:
+        event_dt: ev.end_dt
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+        end_detail: >-
+          CASE WHEN ev.end_reason = 'death' THEN 'Death'
+               WHEN ev.end_reason = 'completed' THEN ''
+               WHEN ev.end_reason = 'ongoing' THEN 'Study Terminated by Sponsor'
+               WHEN u(ev.parent_id, 'withdraws_consent') < ev.consent_withdrawal_share THEN 'Withdrew Consent'
+               ELSE 'Lost to Follow-Up' END
+  - name: datasim::Call
+    output: subject_record
+    params:
+      workflow: raw_subj

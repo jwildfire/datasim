@@ -1,0 +1,36 @@
+meta:
+  Type: leaf
+  ID: raw_consents
+  Description: >-
+    The withdrawal of consent record (Raw_Consents) of a participant who left
+    the study by withdrawing consent, dated the last day on study and
+    entered no earlier than the end of study record (raw_studcomp) it
+    belongs to.
+  Reads: [ev, raw_studcomp]
+  Appends: [raw_consents]
+  Calls: []
+table:
+  name: raw_consents
+  gsm: Raw_Consents
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: cons_dt, type: DATE}
+    - {name: constype, type: VARCHAR}
+    - {name: conscat, type: VARCHAR}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_consents BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          ev.event_dt AS cons_dt,
+          'WITHDRAWAL OF CONSENT' AS constype,
+          'MAIN STUDY CONSENT' AS conscat,
+          ev.event_id,
+          greatest(ev.event_dt + ev.entry_lag,
+                   (SELECT s.entered_dt FROM raw_studcomp s WHERE s.event_id = ev.parent_id)) AS entered_dt
+        FROM ev

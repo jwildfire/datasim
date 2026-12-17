@@ -1,0 +1,32 @@
+datasim
+Copyright 2026 The datasim authors
+
+This product is licensed under the Apache License, Version 2.0 (see
+LICENSE.md in the source repository, or the Apache License 2.0 text that
+ships with R, in its share/licenses folder).
+
+The raw column names, value lists and their shares, and the structure of
+the simulated domains follow gsm.datasim (Gilead Sciences, licensed under
+the Apache License, Version 2.0), so that the output can be read by the
+same downstream mapping workflows. No code from gsm.datasim is included
+in this package.
+
+The raw column names and types in tests/testthat/fixtures/gsm_raw_columns.csv
+are taken from the mapping specifications (inst/workflow/1_mappings) of
+gsm.mapping 1.1.6 (copyright Gilead Sciences; its DESCRIPTION gives the
+license as "Apache License (>= 2)" and its LICENSE.md holds the text of the
+Apache License, Version 2.0). No code from gsm.mapping is included in this
+package, and the package neither imports nor suggests it.
+
+The static site in site/ (not part of the R package) serves copies of:
+- DuckDB-Wasm 1.32.0 (copyright Stichting DuckDB Foundation, MIT License);
+- Apache Arrow for JavaScript (apache-arrow) 17.0.0, inlined in the
+  DuckDB-Wasm bundle (copyright The Apache Software Foundation, Apache
+  License, Version 2.0);
+- FlatBuffers for JavaScript (flatbuffers) 24.12.23, inlined in the
+  DuckDB-Wasm bundle (The FlatBuffers project, Apache License, Version 2.0);
+- tslib 2.9.1, inlined in the DuckDB-Wasm bundle (copyright Microsoft
+  Corporation, BSD Zero Clause License);
+- the Study Builder table viewer 0.9.0 (Apache License, Version 2.0).
+Their license and notice files are kept beside them in site/vendor/, and
+site/vendor/README.md names their sources and versions.

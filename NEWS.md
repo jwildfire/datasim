@@ -1,0 +1,170 @@
+# datasim 0.1.0
+
+First release.
+
+## Engine
+
+- Workflows are YAML files in 'workr' format with two step kinds,
+  `datasim::Sql` and `datasim::Call`. 'workr' runs every workflow; DuckDB
+  executes all SQL.
+- `Call` builds a table of events from the current ones (`as`, `repeat`,
+  `from`, `key`, `where`, `with`, `when`) and runs the callee over it, depth
+  first. Event ids are paths (`study/site:3/participant:17/ae:4`); every event
+  is in `event_log`. An empty event table stops a branch; `max_depth` stops a
+  chain that never ends.
+- Random draws (`u`, `u_int`, `u_norm`, `u_date`) are pure functions of the
+  seed, the event id and the draw name, so a run gives the same rows in any
+  row order and at any thread count.
+- `ds_workflows()` checks ids, callees, declared reads, appends and calls, that
+  only a leaf appends to its table (by name), and refuses the common sources of
+  results that depend on anything but the seed: random and clock functions,
+  unordered picks, file reads and session statements. The check reads the SQL
+  text, so it catches common cases rather than proving a workflow safe.
+- `ds_run()`, `ds_run_workflow()`, `ds_snapshot()`, `ds_snapshots()`,
+  `ds_table()`, `ds_event_log()`, `ds_trace()`, `ds_params()`, `ds_graph()`,
+  `ds_graph_json()` and `ds_close()`.
+
+## Domains
+
+- 23 raw tables with the column names the 'gsm' mapping workflows read:
+  Raw_STUDY, Raw_SITE, Raw_SUBJ, Raw_ENROLL, Raw_Randomization, Raw_IE,
+  Raw_Baseline, Raw_VISIT, Raw_VS, Raw_LB, Raw_PK, Raw_OverallResponse,
+  Raw_AE, Raw_ConMeds, Raw_PD, Raw_AntiCancer, Raw_SDRGCOMP, Raw_STUDCOMP,
+  Raw_Consents, Raw_Death, Raw_DATAENT, Raw_DATACHG and Raw_QUERY.
+- 49 workflows (study, site, 2 participant, 14 event, 23 leaf and 8
+  snapshot), plus 9 reference tables (adverse event terms, geography,
+  eligibility criteria, deviation terms, visit plan, visit forms, lab tests,
+  PK samples and form fields).
+- Every participant has a fate drawn once (completed, dropout, death or still
+  ongoing); screening, enrollment, visits, adverse events, deviations, new
+  therapy, treatment end and study end all follow it. Deaths are the share
+  `death_rate` (default 5%) of fates; a death that would fall after the study
+  end is not recorded, as the participant is still on study then. A third of
+  the dropouts leave before their first dose, within four weeks of
+  enrollment. Participants still on study when it ends get end-of-treatment
+  and end-of-study records on the study's last day, with the reason 'Study
+  Terminated by Sponsor', so a study shorter than the treatment course shows
+  most participants discontinued.
+- Values hold together within a participant: adverse event grades run 1 to 4
+  (grade 4 is always serious, lower grades less often), a death caused by an
+  adverse event has its fatal (grade 5) adverse event ending that day, an
+  event before the first dose is not related to study drug, adverse event and
+  medication end dates stay within the participant's time on study,
+  medications fit the event they treat, progressive disease is not followed
+  by a response, a death from disease follows progression, time on treatment
+  runs to the end of treatment record, the baseline scan comes by
+  enrollment, diastolic pressure stays below systolic, hematocrit and
+  erythrocytes follow hemoglobin, the white cell differential never exceeds
+  the total, and lab and vital sign values stay within plausible limits. Age
+  (18 to 85) and race (by the site's country) fit an oncology study.
+- Every screened participant has the Screening visit; later visits are for
+  dosed participants only.
+- Visit forms (the screening forms included) and adverse event forms are
+  entered into Raw_DATAENT, get field-level changes in Raw_DATACHG, and may
+  raise queries in Raw_QUERY, with up to three queries per form.
+- Study parameters: `study_id`, `n_participants`, `n_sites`, `start_dt`,
+  `months`, `enroll_months`, `screen_fail_rate`, `ae_rate`, `conmed_prob`,
+  `visit_gap_days`, `entry_lag_mean`, `query_rate`, `death_rate`,
+  `dropout_rate`, `ie_violation_rate`, `pd_rate`, `consent_withdrawal_share`
+  and `anticancer_prob`. An `enroll_months` above `months` counts as
+  `months`, so enrollment never runs past the study end.
+
+## Snapshots
+
+- A snapshot is the rows entered by its date. Tables whose columns depend on
+  the date have their own snapshot workflow: adverse event ongoing flags and
+  end dates, medication end dates, the subject table (enrollment shows from
+  its date; time on study and on treatment), the site and
+  study tables (status Active until close), the data changes made by the date,
+  and query status and age.
+- No row shows before the rows it depends on: a participant's screening, lab,
+  visit and data entry rows wait for the subject row, randomization waits for
+  enrollment, visit results wait for the visit row, the end of study record
+  waits for the end of treatment record, and consent withdrawal and death
+  wait for the end of study record.
+- Time on study counts to the snapshot date until the end of study record is
+  in the snapshot, and time on treatment until the end of treatment record
+  is. Medication end dates after the snapshot date are blank, as adverse
+  event end dates are.
+
+## Browser engine and site
+
+- The site has Home, Demo and Design pages. It loads only its own files; the
+  browser engine and the table viewer are vendored.
+- The Demo's DuckDB connection turns off extension auto-install and
+  auto-load and external access (`enable_external_access`), then locks its
+  settings, before any workflow SQL runs, so DuckDB reads no file or URL. The
+  page's content security policy may not bind DuckDB's worker, so this is set
+  in DuckDB itself. `tools/check-site.sh` fails if a connection is opened
+  without these settings.
+- The Demo runs the same workflow SQL in a JavaScript engine on DuckDB-Wasm,
+  with a viewer, an as-of slider and row tracing back to the step that made
+  the row. If DuckDB cannot start it shows a pre-built study instead.
+- The Design page has the written design, a clickable map of all workflows,
+  and a view of each table's chain of events.
+- `tools/parity` runs five studies in both engines and compares every table,
+  the snapshots with their row order and every statement run, then checks
+  skipped steps, error messages and the handling of parameters and seeds
+  (local only), with the Demo's DuckDB settings on both sides. Both engines check parameters the same way and refuse a
+  numeric seed larger than 2^53.
+- A `Call` whose `key` is NULL on any row it builds stops with an error. The
+  check runs before `where`, so it also stops when `where` would drop that
+  row, and when `where` reads the event id.
+
+## Checks
+
+- Tests cover the engine, every domain, a whole-study check of dates and
+  links across tables, how the domains hold together clinically, determinism
+  on one and four threads, and the 21 raw tables the 'gsm' mapping workflows
+  read against a kept list of the columns and types they read.
+- `tools/gsm-mapping-check.R` (local only; needs gsm.mapping 1.1.6, which is
+  not on CRAN) runs every gsm.mapping mapping workflow on full snapshots of
+  the default study with two seeds and on a mid-study snapshot (the Consents
+  mapping needs `gsm.endpoints` and is reported as skipped when it is
+  missing). CI installs only CRAN packages and workr.
+- CI rebuilds `site/data/engine.json` and `site/data/graph.json` and fails if
+  either differs from the committed file.
+- `R CMD check` passes. `tools/check-site.sh` checks the site pages, their
+  content security policies, share tags, and code that would write HTML from
+  strings, run strings as code, use browser storage, load from elsewhere or
+  set a property on the global object, outside addresses in the notes served
+  with the vendored files, and DuckDB connections without the settings above
+  (also in the unserved early check page in `tools/dev-check/`).
+- License: Apache License 2.0 only (`Apache License (== 2.0)`). `NOTICE`
+  names every borrowed source, including flatbuffers and tslib, which are
+  inlined in the DuckDB-Wasm bundle with apache-arrow; the bundle script
+  installs every inlined package at an exact version.
+
+## Known gaps
+
+- Treatment and visits go on as planned after progression: each
+  participant's fate and last day are drawn once, before any visit.
+- Lab, vital sign and response values are drawn afresh at each visit, with
+  no trend from one visit to the next (within one lab sample, hematocrit, red
+  cells, neutrophils and lymphocytes follow hemoglobin and white cells).
+- Raw_DATAENT has rows only for the forms of visits and adverse events;
+  records made outside a visit (enrollment, randomization, deviations,
+  medications, new therapy, consent withdrawal, death) have none.
+- Call depth reaches 11 of 12, so new work under data entry may need
+  `max_depth` raised in both engines.
+
+## Changes from gsm.datasim
+
+- One timeline instead of a random delta per snapshot: a snapshot is the rows
+  entered by its date, so no row disappears from a later snapshot. Columns
+  that depend on the date (ongoing flags, end dates, time on study, site and
+  study status, data changes, query status and age) are worked out again for
+  each snapshot.
+- Dates are real: enrollments, the onsets of adverse events, the starts of
+  medications and entries fall inside each participant's time on study, and
+  every row records when it was entered. End dates of adverse events and
+  medications stay within the participant's time on study.
+- Raw_ENROLL keeps screen failures (`enrollyn` N) and Raw_SUBJ matches it.
+- Adverse events belong to enrolled participants only.
+- Visits, labs, vital signs, PK samples and response are dated from each
+  participant's own dates; after the Screening visit, for dosed participants
+  only.
+- Data changes and queries follow the entered forms and their entry dates, and
+  query status is worked out as of the snapshot.
+- Screening, deviations, randomization and the end of treatment and study
+  follow each participant's own fate.

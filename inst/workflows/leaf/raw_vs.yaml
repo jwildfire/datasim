@@ -1,0 +1,63 @@
+meta:
+  Type: leaf
+  ID: raw_vs
+  Description: >-
+    Vital signs (Raw_VS), one row per visit. Each measure is a normal draw
+    kept within plausible limits; diastolic pressure is at least 20 mmHg
+    below systolic. Height and the weight baseline are drawn once per
+    participant. About 5%
+    of visits have vital signs not done (vsperf_std N, measures empty).
+  Reads: [ev]
+  Appends: [raw_vs]
+  Calls: []
+table:
+  name: raw_vs
+  gsm: Raw_VS
+  columns:
+    - {name: project, type: VARCHAR, gsm: studyid}
+    - {name: subjid, type: VARCHAR}
+    - {name: foldername, type: VARCHAR, gsm: visit}
+    - {name: vs_dt, type: DATE}
+    - {name: vsperf_std, type: VARCHAR}
+    - {name: weight, type: DOUBLE, description: kg}
+    - {name: height, type: DOUBLE, description: cm}
+    - {name: bsaentry, type: DOUBLE, gsm: bsa, description: Body surface area in square meters (Mosteller).}
+    - {name: sysbp, type: DOUBLE, description: mmHg}
+    - {name: diabp, type: DOUBLE, description: mmHg}
+    - {name: pulse, type: DOUBLE, description: Beats per minute.}
+    - {name: temp, type: DOUBLE, description: Degrees Celsius.}
+    - {name: resp, type: DOUBLE, description: Breaths per minute.}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_vs BY NAME
+        SELECT
+          v.project, v.subjid, v.foldername, v.vs_dt, v.vsperf_std,
+          CASE WHEN v.done THEN round(v.wt, 1) END AS weight,
+          CASE WHEN v.done THEN round(v.ht, 1) END AS height,
+          CASE WHEN v.done THEN round(sqrt(v.ht * v.wt / 3600.0), 2) END AS bsaentry,
+          CASE WHEN v.done THEN v.sys END AS sysbp,
+          CASE WHEN v.done
+               THEN least(v.sys - 20, greatest(45, round(u_norm(v.event_id, 'diabp', 80, 10)))) END AS diabp,
+          CASE WHEN v.done THEN greatest(45, least(150, round(u_norm(v.event_id, 'pulse', 72, 12)))) END AS pulse,
+          CASE WHEN v.done THEN greatest(35.5, least(39.5, round(u_norm(v.event_id, 'temp', 36.8, 0.4), 1))) END AS temp,
+          CASE WHEN v.done THEN greatest(10, least(30, round(u_norm(v.event_id, 'resp', 16, 3)))) END AS resp,
+          v.event_id,
+          v.entered_dt
+        FROM (
+          SELECT
+            ev.study_id AS project,
+            ev.subjid,
+            ev.visnam AS foldername,
+            ev.event_dt AS vs_dt,
+            u(ev.event_id, 'vs_done') >= 0.05 AS done,
+            CASE WHEN u(ev.event_id, 'vs_done') >= 0.05 THEN 'Y' ELSE 'N' END AS vsperf_std,
+            greatest(40.0, u_norm(ev.parent_id, 'weight_base', 75, 12) + u_norm(ev.event_id, 'weight', 0, 1.5)) AS wt,
+            greatest(140.0, u_norm(ev.parent_id, 'height', 170, 10)) AS ht,
+            greatest(85, least(200, round(u_norm(ev.event_id, 'sysbp', 125, 15)))) AS sys,
+            ev.event_id,
+            ev.event_dt + ev.entry_lag AS entered_dt
+          FROM ev
+        ) v

@@ -1,0 +1,58 @@
+meta:
+  Type: event
+  ID: death
+  Description: >-
+    The death of one participant, on the last day on study. Writes the death
+    record; when its cause is an adverse event, also the fatal adverse event
+    (grade 5, serious, a term kept for fatal events) that began up to 14
+    days before and ended on the day of death, and the data entry of its
+    form.
+  Reads: [ae_terms, ev, raw_death]
+  Appends: []
+  Calls: [data_entry, raw_ae, raw_death]
+steps:
+  - name: datasim::Call
+    output: death_record
+    params:
+      workflow: raw_death
+  # The fatal adverse event and its form entry share their draws: the entry
+  # names the event's id (the death's id, then /ae:fatal) to draw the same
+  # onset and entry lag.
+  - name: datasim::Call
+    output: fatal_adverse_event
+    params:
+      workflow: raw_ae
+      as: ae
+      key: "'fatal'"
+      where: >-
+        EXISTS (SELECT 1 FROM raw_death d
+                WHERE d.event_id = ev.parent_id AND d.deathcls = 'Adverse Event')
+      with:
+        event_dt: >-
+          greatest(coalesce(ev.first_dose_dt, ev.enroll_dt),
+                   ev.end_dt - u_int(ev.event_id, 'onset_back', 0, 14))
+        ae_term_n: >-
+          (SELECT t.term_n FROM ae_terms t
+           WHERE t.fatal_n = u_int(ev.event_id, 'term', 1, (SELECT count(t2.fatal_n) FROM ae_terms t2)))
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+  - name: datasim::Call
+    output: fatal_ae_entry
+    params:
+      workflow: data_entry
+      as: entry
+      key: "'AE'"
+      where: >-
+        EXISTS (SELECT 1 FROM raw_death d
+                WHERE d.event_id = ev.parent_id AND d.deathcls = 'Adverse Event')
+      with:
+        form: "'AE'"
+        visnam: "'Adverse Events'"
+        activity_dt: >-
+          greatest(coalesce(ev.first_dose_dt, ev.enroll_dt),
+                   ev.end_dt - u_int(ev.parent_id || '/ae:fatal', 'onset_back', 0, 14))
+        event_dt: >-
+          greatest(coalesce(ev.first_dose_dt, ev.enroll_dt),
+                   ev.end_dt - u_int(ev.parent_id || '/ae:fatal', 'onset_back', 0, 14))
+          + CAST(floor(u(ev.parent_id || '/ae:fatal', 'entry_lag')
+                       * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)

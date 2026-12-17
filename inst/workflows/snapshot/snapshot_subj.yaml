@@ -1,0 +1,36 @@
+meta:
+  Type: snapshot
+  ID: snapshot_subj
+  Description: >-
+    Raw_SUBJ on as_of: enrollment and first dose shown once they have
+    happened (enrollyn is N before enrollment). Time on study counts to
+    as_of, or to the participant's last day once the end of study record
+    (Raw_STUDCOMP) is in the snapshot; time on treatment counts to as_of,
+    or to the end of treatment once that record (Raw_SDRGCOMP) is in it.
+  Reads: [ev, out_raw_sdrgcomp, out_raw_studcomp, raw_subj]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_subj]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_subj AS
+        SELECT s.* REPLACE (
+          CASE WHEN s.enrolldt <= ev.as_of THEN s.enrollyn ELSE 'N' END AS enrollyn,
+          CASE WHEN s.enrolldt <= ev.as_of THEN s.enrolldt END AS enrolldt,
+          CASE WHEN s.enrolldt <= ev.as_of THEN s.firstparticipantdate END AS firstparticipantdate,
+          CASE WHEN s.firstdosedate <= ev.as_of THEN s.firstdosedate END AS firstdosedate,
+          CASE WHEN s.enrolldt <= ev.as_of
+               THEN CAST(CASE WHEN EXISTS (SELECT 1 FROM out_raw_studcomp c WHERE c.subjid = s.subjid)
+                              THEN least(ev.as_of, s.end_dt) ELSE ev.as_of END
+                         - s.enrolldt AS INTEGER) END AS timeonstudy,
+          CASE WHEN s.firstdosedate <= ev.as_of
+               THEN CAST(CASE WHEN EXISTS (SELECT 1 FROM out_raw_sdrgcomp d WHERE d.subjid = s.subjid)
+                              THEN least(ev.as_of, s.trt_end_dt) ELSE ev.as_of END
+                         - s.firstdosedate AS INTEGER) END AS timeontreatment
+        )
+        FROM raw_subj s
+        CROSS JOIN ev
+        WHERE s.entered_dt <= ev.as_of

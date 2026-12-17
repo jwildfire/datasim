@@ -1,0 +1,102 @@
+meta:
+  Type: leaf
+  ID: raw_lb
+  Description: >-
+    One laboratory result (Raw_LB). A measured test has toxicity grade 0 for
+    about 96% of results, then 1 to 4 at 2.5/1/0.4/0.1%. A grade 0 result
+    lies inside the normal range; a graded one lies outside it, further for
+    a higher grade, on the test's abnormal side, but never beyond the test's
+    plausible limits (lb_min, lb_max). A test with lb_from in lab_tests is
+    worked out from that test's reported result in the same panel (the
+    sibling event /lab:<lb_from>, whose draws give the same result), times
+    a drawn factor, within the plausible limits and rounded down; its grade
+    follows from how far the result lies beyond the normal range on the
+    abnormal side.
+  Reads: [ev, lab_tests]
+  Appends: [raw_lb]
+  Calls: []
+table:
+  name: raw_lb
+  gsm: Raw_LB
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: visnam, type: VARCHAR}
+    - {name: lb_dt, type: DATE}
+    - {name: battrnam, type: VARCHAR}
+    - {name: lbtstnam, type: VARCHAR}
+    - {name: lbresn, type: DOUBLE}
+    - {name: lbresu, type: VARCHAR}
+    - {name: lbnrlo, type: DOUBLE}
+    - {name: lbnrhi, type: DOUBLE}
+    - {name: toxgrg_nsv, type: VARCHAR}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_lb BY NAME
+        SELECT
+          r.studyid, r.subjid, r.visnam, r.lb_dt, r.battrnam, r.lbtstnam,
+          r.value AS lbresn,
+          r.lb_unit AS lbresu,
+          r.lb_lo AS lbnrlo,
+          r.lb_hi AS lbnrhi,
+          CAST(CASE
+            WHEN r.lb_from IS NULL THEN r.b_grade
+            WHEN r.lb_side = 'L' AND r.value < r.lb_lo
+              THEN least(4, 1 + CAST(floor(greatest(0, (r.lb_lo - r.value) / (r.lb_hi - r.lb_lo) - 0.1) / 0.3) AS INTEGER))
+            WHEN r.lb_side = 'H' AND r.value > r.lb_hi
+              THEN least(4, 1 + CAST(floor(greatest(0, (r.value - r.lb_hi) / (r.lb_hi - r.lb_lo) - 0.1) / 0.3) AS INTEGER))
+            ELSE 0 END AS VARCHAR) AS toxgrg_nsv,
+          r.event_id,
+          r.entered_dt
+        FROM (
+          -- The reported result: the measured one, or the derived one,
+          -- rounded down so that parts never add up to more than the whole.
+          SELECT v.*,
+            CASE WHEN v.lb_from IS NULL THEN v.b_value
+                 ELSE floor(least(v.lb_max, greatest(v.lb_min,
+                        v.b_value * (v.lb_ratio_lo + (v.lb_ratio_hi - v.lb_ratio_lo) * u(v.event_id, 'lb_ratio'))))
+                        * pow(10, v.lb_dec)) / pow(10, v.lb_dec) END AS value
+          FROM (
+            -- The measured result of the base test (the row's own test, or
+            -- lb_from), drawn on the base test's event id.
+            SELECT g.*,
+              round(CASE
+                WHEN g.b_grade = 0
+                  THEN greatest(g.b_lo, least(g.b_hi,
+                         u_norm(g.draw_id, 'lb_value', (g.b_lo + g.b_hi) / 2, (g.b_hi - g.b_lo) / 6)))
+                WHEN g.b_side = 'H'
+                  THEN least(g.b_max,
+                         g.b_hi + (g.b_hi - g.b_lo) * (0.1 + 0.3 * (g.b_grade - 1) + 0.3 * u(g.draw_id, 'lb_value')))
+                ELSE greatest(g.b_min,
+                       g.b_lo - (g.b_hi - g.b_lo) * (0.1 + 0.3 * (g.b_grade - 1) + 0.3 * u(g.draw_id, 'lb_value')))
+              END, g.b_dec) AS b_value
+            FROM (
+              SELECT d.*,
+                CASE WHEN u(d.draw_id, 'lb_grade') < 0.96 THEN 0
+                     WHEN u(d.draw_id, 'lb_grade') < 0.985 THEN 1
+                     WHEN u(d.draw_id, 'lb_grade') < 0.995 THEN 2
+                     WHEN u(d.draw_id, 'lb_grade') < 0.999 THEN 3
+                     ELSE 4 END AS b_grade
+              FROM (
+                SELECT
+                  ev.study_id AS studyid,
+                  ev.subjid,
+                  ev.visnam,
+                  ev.event_dt AS lb_dt,
+                  ev.battrnam, ev.lbtstnam, ev.lb_unit, ev.lb_lo, ev.lb_hi, ev.lb_side, ev.lb_dec, ev.lb_min, ev.lb_max,
+                  ev.lb_from, ev.lb_ratio_lo, ev.lb_ratio_hi,
+                  b.lb_lo AS b_lo, b.lb_hi AS b_hi, b.lb_side AS b_side, b.lb_dec AS b_dec,
+                  b.lb_min AS b_min, b.lb_max AS b_max,
+                  CASE WHEN ev.lb_from IS NULL THEN ev.event_id
+                       ELSE ev.parent_id || '/lab:' || CAST(ev.lb_from AS VARCHAR) END AS draw_id,
+                  ev.event_id,
+                  ev.event_dt + ev.entry_lag AS entered_dt
+                FROM ev
+                JOIN lab_tests b ON b.lb_test_n = coalesce(ev.lb_from, ev.lb_test_n)
+              ) d
+            ) g
+          ) v
+        ) r

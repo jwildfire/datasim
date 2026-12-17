@@ -1,0 +1,18 @@
+meta:
+  Type: reference
+  ID: pk_samples
+  Description: >-
+    Pharmacokinetic samples and the visits they are taken at (each such
+    visit also lists the PK form in visit_forms).
+table:
+  name: pk_samples
+  columns:
+    - {name: pk_n, type: INTEGER}
+    - {name: pk_visit, type: VARCHAR}
+    - {name: pktpt, type: VARCHAR}
+rows:
+  - [1, VISIT 1, Cycle 1 Day 1 Pre-dose]
+  - [2, VISIT 1, Cycle 1 Day 1 1 Hour Post-dose]
+  - [3, VISIT 1, Cycle 1 Day 1 4 Hours Post-dose]
+  - [4, VISIT 2, Cycle 2 Day 1 Pre-dose]
+  - [5, VISIT 3, Cycle 3 Day 1 Pre-dose]

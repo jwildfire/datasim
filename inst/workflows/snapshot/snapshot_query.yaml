@@ -1,0 +1,28 @@
+meta:
+  Type: snapshot
+  ID: snapshot_query
+  Description: >-
+    Raw_QUERY on as_of: a query is Open until it is answered, Answered until
+    it is closed, then Closed; its age runs to as_of until it is closed.
+    Answer and close dates after as_of are blank.
+  Reads: [ev, raw_query]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_query]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_query AS
+        SELECT q.* REPLACE (
+          CASE WHEN q.closed_dt <= ev.as_of THEN 'Closed'
+               WHEN q.answered_dt <= ev.as_of THEN 'Answered'
+               ELSE 'Open' END AS querystatus,
+          CAST(least(ev.as_of, q.closed_dt) - q.created AS INTEGER) AS queryage,
+          CASE WHEN q.answered_dt <= ev.as_of THEN q.answered_dt END AS answered_dt,
+          CASE WHEN q.closed_dt <= ev.as_of THEN q.closed_dt END AS closed_dt
+        )
+        FROM raw_query q
+        CROSS JOIN ev
+        WHERE q.entered_dt <= ev.as_of

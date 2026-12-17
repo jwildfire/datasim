@@ -1,0 +1,52 @@
+meta:
+  Type: reference
+  ID: visit_forms
+  Description: >-
+    The forms collected at each visit. A visit writes one data entry record
+    per form, and its lab panel, vital signs, pharmacokinetic samples and
+    response assessment only where the matching form (LB, VS, PK, RS) is
+    listed.
+table:
+  name: visit_forms
+  columns:
+    - {name: form_visit, type: VARCHAR}
+    - {name: form, type: VARCHAR}
+rows:
+  - [Screening, VISIT]
+  - [Screening, DM]
+  - [Screening, IE]
+  - [Screening, VS]
+  - [Screening, LB]
+  - [VISIT 1, VISIT]
+  - [VISIT 1, VS]
+  - [VISIT 1, LB]
+  - [VISIT 1, PK]
+  - [VISIT 1, EX]
+  - [VISIT 2, VISIT]
+  - [VISIT 2, VS]
+  - [VISIT 2, LB]
+  - [VISIT 2, PK]
+  - [VISIT 2, EX]
+  - [VISIT 3, VISIT]
+  - [VISIT 3, VS]
+  - [VISIT 3, LB]
+  - [VISIT 3, PK]
+  - [VISIT 3, EX]
+  - [VISIT 3, RS]
+  - [VISIT 4, VISIT]
+  - [VISIT 4, VS]
+  - [VISIT 4, LB]
+  - [VISIT 4, EX]
+  - [VISIT 5, VISIT]
+  - [VISIT 5, VS]
+  - [VISIT 5, LB]
+  - [VISIT 5, EX]
+  - [VISIT 5, RS]
+  - [End of Treatment, VISIT]
+  - [End of Treatment, VS]
+  - [End of Treatment, LB]
+  - [End of Treatment, RS]
+  - [End of Treatment, DS]
+  - [Follow-up, VISIT]
+  - [Follow-up, VS]
+  - [Follow-up, DS]

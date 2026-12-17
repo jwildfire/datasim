@@ -1,0 +1,33 @@
+meta:
+  Type: reference
+  ID: form_fields
+  Description: >-
+    The data points of each form, one row per field; a form not listed here
+    uses the fields of form "*".
+table:
+  name: form_fields
+  columns:
+    - {name: field_form, type: VARCHAR}
+    - {name: field, type: VARCHAR}
+rows:
+  - [AE, AETERM]
+  - [AE, AESTDAT]
+  - [AE, AEENDAT]
+  - [AE, AESER]
+  - [AE, AETOXGR]
+  - [AE, AEREL]
+  - [CM, CMTRT]
+  - [CM, CMSTDAT]
+  - [CM, CMDOSE]
+  - [VS, VSDAT]
+  - [VS, SYSBP]
+  - [VS, DIABP]
+  - [VS, PULSE]
+  - [VS, TEMP]
+  - [LB, LBDAT]
+  - [LB, LBTEST]
+  - [LB, LBORRES]
+  - ["*", VISDAT]
+  - ["*", RESULT1]
+  - ["*", RESULT2]
+  - ["*", COMMENT]

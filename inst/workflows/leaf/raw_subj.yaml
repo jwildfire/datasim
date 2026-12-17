@@ -1,0 +1,81 @@
+meta:
+  Type: leaf
+  ID: raw_subj
+  Description: >-
+    The participant record (Raw_SUBJ), entered on the screening day, before
+    any other row of the participant, for enrolled participants and screen
+    failures alike. It is written after the participant's other records, so
+    it holds the final enrollment decision and counts time on treatment to
+    the end of treatment date in raw_sdrgcomp; a snapshot dated before the
+    decision shows the participant as not enrolled. Age is about normal
+    (mean 62, sd 11) from 18 to 85; race is drawn with shares that depend on
+    the site's country.
+  Reads: [ev, raw_sdrgcomp]
+  Appends: [raw_subj]
+  Calls: []
+table:
+  name: raw_subj
+  gsm: Raw_SUBJ
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: invid, type: VARCHAR}
+    - {name: country, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: subject_nsv, type: VARCHAR}
+    - {name: enrollyn, type: VARCHAR, description: N in a snapshot dated before enrollment.}
+    - {name: enrolldt, type: DATE, description: Blank in a snapshot dated before enrollment.}
+    - {name: timeonstudy, type: INTEGER, description: Recomputed by the snapshot for its date.}
+    - {name: firstparticipantdate, type: DATE, description: Blank in a snapshot dated before enrollment.}
+    - {name: firstdosedate, type: DATE}
+    - {name: timeontreatment, type: INTEGER, description: Days from first dose to the end of treatment; recomputed by the snapshot for its date.}
+    - {name: agerep, type: INTEGER}
+    - {name: sex, type: VARCHAR}
+    - {name: race, type: VARCHAR}
+    - {name: mincreated_dts, type: TIMESTAMP}
+    - {name: end_dt, type: DATE, internal: true, description: Last day on study (used by the snapshot).}
+    - {name: trt_end_dt, type: DATE, internal: true, description: Last day of study treatment (used by the snapshot).}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_subj BY NAME
+        SELECT
+          s.*,
+          CAST(s.trt_end_dt - s.firstdosedate AS INTEGER) AS timeontreatment
+        FROM (
+          SELECT
+            ev.study_id AS studyid,
+            ev.invid,
+            ev.country,
+            ev.subjid,
+            ev.subjid || '-XXXX' AS subject_nsv,
+            CASE WHEN ev.enrolled THEN 'Y' ELSE 'N' END AS enrollyn,
+            ev.enroll_dt AS enrolldt,
+            CAST(ev.end_dt - ev.enroll_dt AS INTEGER) AS timeonstudy,
+            ev.enroll_dt AS firstparticipantdate,
+            ev.first_dose_dt AS firstdosedate,
+            greatest(18, least(85, CAST(round(u_norm(ev.event_id, 'age', 62, 11)) AS INTEGER))) AS agerep,
+            CASE WHEN u(ev.event_id, 'sex') < 0.5 THEN 'M' ELSE 'F' END AS sex,
+            CASE WHEN ev.country = 'Japan'
+                 THEN CASE WHEN u(ev.event_id, 'race') < 0.97 THEN 'Asian'
+                           WHEN u(ev.event_id, 'race') < 0.99 THEN 'White' ELSE 'Other' END
+                 WHEN ev.country = 'UK'
+                 THEN CASE WHEN u(ev.event_id, 'race') < 0.84 THEN 'White'
+                           WHEN u(ev.event_id, 'race') < 0.93 THEN 'Asian'
+                           WHEN u(ev.event_id, 'race') < 0.97 THEN 'Black' ELSE 'Other' END
+                 ELSE CASE WHEN u(ev.event_id, 'race') < 0.70 THEN 'White'
+                           WHEN u(ev.event_id, 'race') < 0.84 THEN 'Black'
+                           WHEN u(ev.event_id, 'race') < 0.92 THEN 'Asian' ELSE 'Other' END
+            END AS race,
+            CAST(ev.screen_dt AS TIMESTAMP) AS mincreated_dts,
+            ev.end_dt,
+            CASE WHEN ev.first_dose_dt IS NOT NULL
+                 THEN coalesce(
+                        (SELECT max(d.sdrgend_dt) FROM raw_sdrgcomp d WHERE d.subjid = ev.subjid),
+                        ev.end_dt)
+            END AS trt_end_dt,
+            ev.event_id,
+            ev.screen_dt AS entered_dt
+          FROM ev
+        ) s

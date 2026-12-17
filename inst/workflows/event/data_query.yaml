@@ -1,0 +1,31 @@
+meta:
+  Type: event
+  ID: data_query
+  Description: >-
+    One data query on an entered form: its record, then perhaps a re-query.
+    With chance query_rate / 2 a new query is raised 1 to 14 days after this
+    one is answered, as long as that is by the study end. query_n counts the
+    queries on the form; the chain stops at 3.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_query, data_query]
+steps:
+  - name: datasim::Call
+    output: query_record
+    params:
+      workflow: raw_query
+  - name: datasim::Call
+    output: requery
+    params:
+      workflow: data_query
+      as: query
+      key: "1"
+      where: >-
+        ev.query_n < 3
+        AND u(ev.event_id, 'raised') < ev.query_rate / 2.0
+        AND ev.event_dt + ev.answer_days + u_int(ev.event_id, 'raise_days', 1, 14) <= ev.study_end_dt
+      with:
+        query_n: ev.query_n + 1
+        event_dt: ev.event_dt + ev.answer_days + u_int(ev.event_id, 'raise_days', 1, 14)
+        answer_days: "u_int(ev.event_id, 'answer_days', 1, 21)"
+        close_days: "u_int(ev.event_id, 'close_days', 0, 10)"

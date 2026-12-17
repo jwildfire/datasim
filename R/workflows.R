@@ -1,0 +1,454 @@
+#' Load and validate the workflow files
+#'
+#' Reads every YAML file under `path`, one folder per level
+#' (`study`, `site`, `participant`, `event`, `leaf`, `snapshot`, and
+#' `reference` for plain reference rows), and checks them before anything
+#' runs:
+#'
+#' * workflow ids are unique and equal the file names;
+#' * every step is `datasim::Sql` or `datasim::Call` with known parameters;
+#' * every called workflow exists;
+#' * the declared `Reads`, `Appends`, `Calls` (and, for snapshot
+#'   workflows, `Creates`) in `meta` equal
+#'   what the SQL and the steps actually do, so the declared graph cannot
+#'   drift from the code, and every table read is a known one;
+#' * only a leaf appends to its own table, always with
+#'   `INSERT INTO <table> BY NAME`;
+#' * a Call's `from` does not use a name the Call itself uses (`ev`, `rep`,
+#'   `parent_rep` or a name starting with `_`);
+#' * no SQL uses the common sources of results that depend on anything
+#'   other than the seed, the event ids and the draw names: random numbers
+#'   (`random()`, `setseed()`), the clock (`now()`, `current_date`,
+#'   `transaction_timestamp()`, ...), `uuid()`, sequences, `hash()`,
+#'   unordered picks (`any_value()`, `first()`, `arg_max()`, `mode()`, ...),
+#'   samples, approximate aggregates, window functions or list and string
+#'   aggregates without `ORDER BY`, named windows, `LIMIT` or `DISTINCT ON`
+#'   without `ORDER BY`, file reads, session statements (`COPY`, `ATTACH`,
+#'   `SET`, ...) and functions called by a quoted name. The check reads the
+#'   text, so it is not a proof;
+#' * workr would not rewrite a parameter: no parameter text equals a meta
+#'   key, a step output, `lMeta`, `lData` or `lSpec`, or starts with
+#'   `expr(`.
+#'
+#' @param path Folder holding the workflow files. Defaults to the workflows
+#'   shipped with the package.
+#'
+#' @return A `datasim_workflows` object: a list with `workflows` (named list
+#'   of workflows), `tables` (declared leaf tables), `reference` (reference
+#'   tables with their rows) and `path`.
+#' @export
+#' @examples
+#' wf <- ds_workflows()
+#' names(wf$workflows)
+ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
+  if (!nzchar(path) || !dir.exists(path)) {
+    stop("Workflow folder not found: ", path, call. = FALSE)
+  }
+  files <- list.files(path, pattern = "\\.ya?ml$", recursive = TRUE, full.names = TRUE)
+  files <- sort_c(files)
+  if (length(files) == 0L) {
+    stop("No workflow files found in ", path, call. = FALSE)
+  }
+
+  problems <- character()
+  workflows <- list()
+  reference <- list()
+  tables <- list()
+
+  for (f in files) {
+    id <- sub("\\.ya?ml$", "", basename(f))
+    level <- basename(dirname(f))
+    text <- paste(readLines(f, warn = FALSE), collapse = "\n")
+    wf <- tryCatch(yaml::yaml.load(text), error = function(e) e)
+    if (inherits(wf, "error")) {
+      problems <- c(problems, sprintf("%s: not valid YAML (%s)", id, conditionMessage(wf)))
+      next
+    }
+    meta <- wf$meta
+    if (is.null(meta) || is.null(meta$ID) || is.null(meta$Type)) {
+      problems <- c(problems, sprintf("%s: meta needs ID and Type", id))
+      next
+    }
+    if (!identical(meta$ID, id)) {
+      problems <- c(problems, sprintf("%s: meta$ID is '%s' but the file is %s", id, meta$ID, basename(f)))
+    }
+    if (!level %in% c(workflow_levels, "reference")) {
+      problems <- c(problems, sprintf(
+        "%s: folder '%s' is not a level (use one of %s, reference)", id, level,
+        paste(workflow_levels, collapse = ", ")
+      ))
+      next
+    }
+    if (!identical(meta$Type, level)) {
+      problems <- c(problems, sprintf("%s: meta$Type is '%s' but the file is in folder '%s'", id, meta$Type, level))
+    }
+    if (!is_ident(id)) {
+      problems <- c(problems, sprintf("%s: ids are lower case letters, digits and _", id))
+    }
+    if (!is.null(workflows[[id]]) || !is.null(reference[[id]])) {
+      problems <- c(problems, sprintf("%s: id used by more than one file", id))
+      next
+    }
+    wf$level <- level
+    wf$file <- f
+    wf$yaml <- text
+
+    if (level == "reference") {
+      tb <- check_table(wf$table, id, reference = TRUE)
+      problems <- c(problems, tb$problems)
+      ref <- tb$table
+      ref$rows <- wf$rows
+      if (!is.null(ref$name)) {
+        bad <- vapply(wf$rows, function(r) length(r) != length(ref$columns), logical(1))
+        if (any(bad)) {
+          problems <- c(problems, sprintf("%s: every row needs %d values", id, length(ref$columns)))
+        }
+      }
+      ref$id <- id
+      reference[[id]] <- ref
+      next
+    }
+
+    if (level == "leaf" && is.null(wf$table)) {
+      problems <- c(problems, sprintf("%s: a leaf declares the table it appends in a `table:` block", id))
+    }
+    if (level != "leaf" && !is.null(wf$table)) {
+      problems <- c(problems, sprintf("%s: only a leaf declares a `table:` block", id))
+    }
+    if (!is.null(wf$table)) {
+      tb <- check_table(wf$table, id, reference = FALSE)
+      problems <- c(problems, tb$problems)
+      if (!is.null(tb$table$name)) {
+        tb$table$leaf <- id
+        tables[[tb$table$name]] <- tb$table
+      }
+    }
+    workflows[[id]] <- wf
+  }
+
+  ref_names <- vapply(reference, function(r) r$name %||% "", character(1))
+  created <- unique(unlist(lapply(workflows, function(w) {
+    unlist(lapply(step_sql(w), function(x) sql_creates(x$sql)))
+  })))
+  known <- unique(c(
+    names(tables), paste0("out_", names(tables)), ref_names, created, "ev", "event_log", "params"
+  ))
+
+  for (id in names(workflows)) {
+    problems <- c(problems, check_workflow(workflows[[id]], id, names(workflows), known, tables))
+  }
+  dup <- names(which(table(c(names(tables), ref_names)) > 1))
+  if (length(dup)) {
+    problems <- c(problems, sprintf("table '%s' is declared more than once", dup))
+  }
+  lv <- vapply(workflows, function(w) w$level, character(1))
+  if (sum(lv == "study") != 1L) {
+    problems <- c(problems, sprintf("expected exactly one workflow of Type study, found %d", sum(lv == "study")))
+  } else {
+    problems <- c(problems, check_params(workflows[[names(lv)[lv == "study"]]]$meta$Params))
+  }
+
+  if (length(problems)) {
+    stop(
+      "Workflow validation failed:\n",
+      paste0("  - ", problems, collapse = "\n"),
+      call. = FALSE
+    )
+  }
+
+  structure(
+    list(workflows = workflows, tables = tables, reference = reference, path = path),
+    class = "datasim_workflows"
+  )
+}
+
+#' @export
+print.datasim_workflows <- function(x, ...) {
+  lv <- vapply(x$workflows, function(w) w$level, character(1))
+  cat("<datasim_workflows>", length(x$workflows), "workflows,",
+      length(x$tables), "tables,", length(x$reference), "reference tables\n")
+  for (l in unique(lv)) {
+    cat(sprintf("  %-12s %s\n", l, paste(names(lv)[lv == l], collapse = ", ")))
+  }
+  invisible(x)
+}
+
+workflow_levels <- c("study", "site", "participant", "event", "leaf", "snapshot")
+
+param_types <- c("integer", "number", "date", "string")
+
+check_params <- function(p) {
+  problems <- character()
+  if (is.null(p)) {
+    return(problems)
+  }
+  if (!is.list(p) || is.null(names(p))) {
+    return("study: meta$Params must be a map of name: {type, default, description}")
+  }
+  for (nm in names(p)) {
+    d <- p[[nm]]
+    if (!is_ident(nm)) problems <- c(problems, sprintf("study: parameter name '%s' is not lower case", nm))
+    if (!is.list(d) || is.null(d$default)) {
+      problems <- c(problems, sprintf("study: parameter %s needs a default", nm))
+      next
+    }
+    if (!(d$type %||% "string") %in% param_types) {
+      problems <- c(problems, sprintf("study: parameter %s has type '%s' (use one of %s)", nm,
+                                      d$type, paste(param_types, collapse = ", ")))
+    }
+  }
+  if (any(names(p) %in% c(event_cols, "event_dt", "no_params"))) {
+    problems <- c(problems, "study: parameters may not be named event_id, parent_id, event_type, rep or event_dt")
+  }
+  problems
+}
+
+column_types <- c("VARCHAR", "INTEGER", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN")
+
+check_table <- function(tb, id, reference) {
+  problems <- character()
+  if (is.null(tb) || is.null(tb$name) || !is_ident(tb$name)) {
+    return(list(problems = sprintf("%s: table needs a lower case name", id), table = list()))
+  }
+  cols <- tb$columns
+  if (!length(cols)) {
+    problems <- c(problems, sprintf("%s: table %s has no columns", id, tb$name))
+  }
+  nm <- vapply(cols, function(c) c$name %||% "", character(1))
+  ty <- vapply(cols, function(c) toupper(c$type %||% ""), character(1))
+  if (!all(vapply(nm, is_ident, logical(1)))) {
+    problems <- c(problems, sprintf("%s: column names are lower case letters, digits and _", id))
+  }
+  if (anyDuplicated(nm)) {
+    problems <- c(problems, sprintf("%s: duplicate column names", id))
+  }
+  bad <- !ty %in% column_types
+  if (any(bad)) {
+    problems <- c(problems, sprintf("%s: column %s has type '%s' (use one of %s)", id, nm[bad],
+                                    ty[bad], paste(column_types, collapse = ", ")))
+  }
+  if (!reference && any(nm %in% c("event_id", "entered_dt"))) {
+    problems <- c(problems, sprintf("%s: event_id and entered_dt are added by the engine", id))
+  }
+  for (i in seq_along(cols)) cols[[i]]$type <- ty[[i]]
+  tb$columns <- cols
+  list(problems = problems, table = tb)
+}
+
+step_params <- list(
+  "datasim::Sql" = c("sql", "when"),
+  "datasim::Call" = c("workflow", "as", "where", "repeat", "with", "from", "key", "when")
+)
+
+# Every piece of SQL text in a workflow, labelled by step.
+step_sql <- function(wf) {
+  out <- list()
+  for (i in seq_along(wf$steps)) {
+    st <- wf$steps[[i]]
+    p <- st$params
+    lab <- st$output %||% paste0("step", i)
+    if (identical(st$name, "datasim::Sql")) {
+      if (is.character(p$sql)) out[[length(out) + 1L]] <- list(step = lab, sql = p$sql, kind = "sql")
+      if (is.character(p$when)) out[[length(out) + 1L]] <- list(step = lab, sql = p$when, kind = "when")
+    } else if (identical(st$name, "datasim::Call")) {
+      for (k in c("where", "repeat", "key", "when")) {
+        if (!is.null(p[[k]])) out[[length(out) + 1L]] <- list(step = lab, sql = sql_text(p[[k]]), kind = k)
+      }
+      if (is.character(p$from)) {
+        out[[length(out) + 1L]] <- list(step = lab, sql = paste("FROM", p$from), kind = "from")
+      }
+      for (w in names(p$with)) {
+        out[[length(out) + 1L]] <- list(step = lab, sql = sql_text(p$with[[w]]), kind = paste0("with ", w))
+      }
+    }
+  }
+  out
+}
+
+check_workflow <- function(wf, id, ids, known, tables = list()) {
+  problems <- character()
+  meta <- wf$meta
+  steps <- wf$steps %||% list()
+  outputs <- vapply(steps, function(s) s$output %||% "", character(1))
+  if (any(!nzchar(outputs))) problems <- c(problems, sprintf("%s: every step needs an output", id))
+  if (anyDuplicated(outputs[nzchar(outputs)])) {
+    problems <- c(problems, sprintf("%s: step outputs must be unique", id))
+  }
+  # workr replaces a parameter whose whole value is a meta key, a step output
+  # or lMeta/lData/lSpec, and evaluates one that starts with expr(. Refuse
+  # those values so a parameter always reaches the step as written.
+  reserved <- c(names(meta), outputs, "lMeta", "lData", "lSpec")
+
+  calls <- character()
+  for (i in seq_along(steps)) {
+    st <- steps[[i]]
+    lab <- outputs[[i]]
+    if (!is.character(st$name) || length(st$name) != 1L || !st$name %in% names(step_params)) {
+      problems <- c(problems, sprintf("%s/%s: step must be datasim::Sql or datasim::Call, not '%s'",
+                                      id, lab, st$name %||% ""))
+      next
+    }
+    p <- st$params %||% list()
+    extra <- setdiff(names(p), step_params[[st$name]])
+    if (length(extra)) {
+      problems <- c(problems, sprintf("%s/%s: unknown parameter(s) %s", id, lab, paste(extra, collapse = ", ")))
+    }
+    for (k in names(p)) {
+      v <- p[[k]]
+      if (is.character(v) && length(v) == 1L) {
+        if (trimws(v) %in% reserved) {
+          problems <- c(problems, sprintf("%s/%s: parameter %s = '%s' is a meta key or step output name",
+                                          id, lab, k, v))
+        }
+        if (grepl("^\\s*(rlang::)?exprs?\\(", v)) {
+          problems <- c(problems, sprintf("%s/%s: parameter %s may not start with expr(", id, lab, k))
+        }
+      }
+    }
+    if (st$name == "datasim::Sql") {
+      if (!is.character(p$sql) || length(p$sql) != 1L) {
+        problems <- c(problems, sprintf("%s/%s: Sql needs one sql text", id, lab))
+      }
+    } else {
+      callee <- p$workflow
+      if (!is.character(callee) || length(callee) != 1L) {
+        problems <- c(problems, sprintf("%s/%s: Call needs a workflow id", id, lab))
+        next
+      }
+      calls <- c(calls, callee)
+      if (!callee %in% ids) {
+        problems <- c(problems, sprintf("%s/%s: calls unknown workflow '%s'", id, lab, callee))
+      }
+      if (!is.null(p$as) && !is_ident(p$as)) {
+        problems <- c(problems, sprintf("%s/%s: as must be a lower case name", id, lab))
+      }
+      if (!is.null(p$with)) {
+        if (!is.list(p$with) || is.null(names(p$with))) {
+          problems <- c(problems, sprintf("%s/%s: with must be a map of column: expression", id, lab))
+        } else {
+          bad <- !vapply(names(p$with), is_ident, logical(1)) |
+            names(p$with) %in% call_reserved
+          if (any(bad)) {
+            problems <- c(problems, sprintf("%s/%s: with may not set column '%s'", id, lab, names(p$with)[bad]))
+          }
+        }
+      }
+      if (!is.null(p$from)) {
+        if (!grepl("^\\s*[a-z_][a-z0-9_]*(\\s+(as\\s+)?[a-z_][a-z0-9_]*)?\\s*$", p$from, ignore.case = TRUE)) {
+          problems <- c(problems, sprintf("%s/%s: from must be 'table' or 'table alias'", id, lab))
+        } else {
+          parts <- tolower(strsplit(trimws(p$from), "\\s+")[[1]])
+          parts <- parts[parts != "as"]
+          if (any(parts %in% call_reserved) || any(startsWith(parts, "_"))) {
+            problems <- c(problems, sprintf(
+              "%s/%s: from may not use the names ev, rep, parent_rep or a name starting with _ (the Call uses them)",
+              id, lab
+            ))
+          }
+        }
+        if (!is.null(p$as) && is.null(p$key)) {
+          problems <- c(problems, sprintf("%s/%s: a Call with from and as needs a key", id, lab))
+        }
+      }
+    }
+  }
+
+  pieces <- step_sql(wf)
+  for (pc in pieces) {
+    bad <- sql_forbidden(pc$sql)
+    if (length(bad)) {
+      problems <- c(problems, sprintf("%s/%s: %s uses %s; draw with u(), u_int(), u_norm() or u_date()",
+                                      id, pc$step, pc$kind, paste(bad, collapse = ", ")))
+    }
+  }
+  sql_only <- Filter(function(x) x$kind == "sql", pieces)
+  read_names <- unique(unlist(lapply(pieces, function(x) sql_tables(x$sql))))
+  unknown <- setdiff(read_names, known)
+  if (length(unknown)) {
+    problems <- c(problems, sprintf(
+      "%s: reads %s, which is not a declared table, reference table, created view, ev, event_log or params",
+      id, paste(sort_c(unknown), collapse = ", ")
+    ))
+  }
+  appended <- unique(unlist(lapply(sql_only, function(x) sql_appends(x$sql))))
+  owned <- intersect(appended, names(tables))
+  for (t in owned) {
+    if (!identical(tables[[t]]$leaf, id)) {
+      problems <- c(problems, sprintf(
+        "%s: appends to %s, which only its leaf %s may append to", id, t, tables[[t]]$leaf
+      ))
+    }
+  }
+  positional <- intersect(unique(unlist(lapply(sql_only, function(x) sql_appends_by_position(x$sql)))), names(tables))
+  if (length(positional)) {
+    problems <- c(problems, sprintf(
+      "%s: write INSERT INTO %s BY NAME, so columns are matched by name and not by position",
+      id, positional
+    ))
+  }
+  # A Call reads the events it runs over, so a workflow with a Call reads ev.
+  actual <- list(
+    Reads = sort_c(unique(c(
+      unlist(lapply(pieces, function(x) sql_reads(x$sql, known))),
+      if (length(calls)) "ev"
+    ))),
+    Appends = sort_c(unique(unlist(lapply(sql_only, function(x) sql_appends(x$sql))))),
+    Creates = sort_c(unique(unlist(lapply(sql_only, function(x) sql_creates(x$sql))))),
+    Calls = sort_c(unique(calls))
+  )
+  for (k in names(actual)) {
+    declared <- sort_c(unique(unlist(meta[[k]])))
+    a <- actual[[k]] %||% character()
+    if (!identical(as.character(declared), as.character(a))) {
+      problems <- c(problems, sprintf(
+        "%s: meta$%s declares [%s] but the steps %s [%s]", id, k,
+        paste(declared, collapse = ", "),
+        c(Reads = "read", Appends = "append to", Creates = "create", Calls = "call")[[k]],
+        paste(a, collapse = ", ")
+      ))
+    }
+  }
+  if (!is.null(wf$table)) {
+    if (!identical(actual$Appends, wf$table$name)) {
+      problems <- c(problems, sprintf("%s: a leaf appends only its own table %s", id, wf$table$name))
+    }
+  }
+  problems
+}
+
+# The root workflow: the one workflow of Type study.
+root_id <- function(workflows) {
+  lv <- vapply(workflows$workflows, function(w) w$level, character(1))
+  ids <- names(lv)[lv == "study"]
+  if (length(ids) != 1L) {
+    stop("Expected exactly one workflow of Type study, found ", length(ids), call. = FALSE)
+  }
+  ids
+}
+
+#' List the study parameters
+#'
+#' The parameters of a run are declared in the root (study) workflow under
+#' `meta$Params`, each with a default, a type and a description.
+#'
+#' @param workflows A `datasim_workflows` object from [ds_workflows()].
+#' @return A data frame with columns `name`, `type`, `default` and
+#'   `description`.
+#' @export
+#' @examples
+#' ds_params()
+ds_params <- function(workflows = ds_workflows()) {
+  p <- workflows$workflows[[root_id(workflows)]]$meta$Params %||% list()
+  data.frame(
+    name = names(p),
+    type = vapply(p, function(x) x$type %||% "string", character(1), USE.NAMES = FALSE),
+    default = vapply(p, function(x) as.character(x$default %||% NA), character(1), USE.NAMES = FALSE),
+    description = vapply(p, function(x) x$description %||% "", character(1), USE.NAMES = FALSE),
+    stringsAsFactors = FALSE
+  )
+}
+
+# Sort by code point (C order) in every locale, so the order of workflows
+# and of the names in messages is the same on every platform, and matches
+# the site data that tools/build-site-data.R writes under the C collation.
+sort_c <- function(x) if (length(x)) sort(x, method = "radix") else x

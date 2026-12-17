@@ -1,0 +1,22 @@
+meta:
+  Type: snapshot
+  ID: snapshot_conmeds
+  Description: >-
+    Raw_ConMeds on as_of: a medication that has not ended by as_of has no
+    end date, as an adverse event that has not ended is shown ongoing.
+  Reads: [ev, raw_conmeds]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_conmeds]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_conmeds AS
+        SELECT c.* REPLACE (
+          CASE WHEN c.cmen_dt <= ev.as_of THEN c.cmen_dt END AS cmen_dt
+        )
+        FROM raw_conmeds c
+        CROSS JOIN ev
+        WHERE c.entered_dt <= ev.as_of

@@ -1,0 +1,46 @@
+meta:
+  Type: leaf
+  ID: raw_studcomp
+  Description: >-
+    The end of study record (Raw_STUDCOMP) of one enrolled participant whose
+    time on study has ended: compyn Y when the participant completed, N with
+    the reason (Death, Withdrew Consent, Lost to Follow-Up, or Study
+    Terminated by Sponsor for a participant still on study when the study
+    ends) otherwise. It is entered no earlier than the participant's end of
+    treatment record.
+  Reads: [ev, raw_sdrgcomp]
+  Appends: [raw_studcomp]
+  Calls: []
+table:
+  name: raw_studcomp
+  gsm: Raw_STUDCOMP
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: invid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: compyn, type: VARCHAR}
+    - {name: compreas, type: VARCHAR}
+    - {name: compdt, type: DATE, description: Last day on study.}
+    - {name: mincreated_dts, type: TIMESTAMP}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_studcomp BY NAME
+        SELECT
+          c.*,
+          CAST(c.entered_dt AS TIMESTAMP) AS mincreated_dts
+        FROM (
+          SELECT
+            ev.study_id AS studyid,
+            ev.invid,
+            ev.subjid,
+            CASE WHEN ev.end_detail = '' THEN 'Y' ELSE 'N' END AS compyn,
+            ev.end_detail AS compreas,
+            ev.event_dt AS compdt,
+            ev.event_id,
+            greatest(ev.event_dt + ev.entry_lag,
+                     (SELECT max(d.entered_dt) FROM raw_sdrgcomp d WHERE d.subjid = ev.subjid)) AS entered_dt
+          FROM ev
+        ) c

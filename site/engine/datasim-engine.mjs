@@ -1,0 +1,538 @@
+// datasim engine for JavaScript.
+//
+// Runs the datasim workflows on DuckDB, the same way the R package does, so a
+// seed and a set of parameters give the same rows in R and in the browser.
+// It knows the two step kinds only (Sql and Call). It reads engine.json,
+// which tools/build-site-data.R writes from the workflow files; it has no
+// YAML parser and no SQL splitter (engine.json carries each Sql step's
+// statements already split, exactly as the R engine splits them).
+//
+// The database is any object with two async methods:
+//   query(sql) -> { columns: string[], rows: object[] }
+//   exec(sql)  -> number of rows the statement changed (0 when none)
+// duckdb-db.mjs gives one for DuckDB-Wasm, in the browser and in Node.
+//
+// Comments name the R function each part mirrors (R/run.R, R/steps.R,
+// R/context.R, R/snapshot.R). When the R side changes, change this too and
+// run the parity check in tools/parity/.
+//
+// No dependencies. All data is simulated.
+
+const EVENT_COLS = ["event_id", "parent_id", "event_type", "rep"];
+
+// R: sql_quote()
+export function sqlQuote(x) {
+  return "'" + String(x).replaceAll("'", "''") + "'";
+}
+
+// R: format(v, digits = 17, scientific = FALSE) as used by param_literal().
+// Up to 17 significant digits, trailing zeros dropped, never in e-notation.
+function formatDouble(v) {
+  if (!Number.isFinite(v)) throw new Error("A number parameter must be finite.");
+  let s = v.toPrecision(17);
+  if (s.includes("e")) s = expandExponent(s);
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  return s;
+}
+
+function expandExponent(s) {
+  const m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
+  if (!m) return s;
+  const [, sign, d0, rest = "", e] = m;
+  const digits = d0 + rest;
+  const exp = Number(e);
+  if (exp >= 0) {
+    const whole = digits.padEnd(exp + 1, "0");
+    return sign + whole.slice(0, exp + 1) + (whole.length > exp + 1 ? "." + whole.slice(exp + 1) : "");
+  }
+  return sign + "0." + "0".repeat(-exp - 1) + digits;
+}
+
+// R: the seed as text, run$seed in new_run().
+export function seedText(seed) {
+  if (typeof seed === "number") {
+    if (!Number.isInteger(seed)) throw new Error("A numeric `seed` must be a whole number.");
+    // Larger numbers are not all exact as doubles, so the same written seed
+    // could name different studies in R and in JavaScript.
+    if (Math.abs(seed) > 2 ** 53) {
+      throw new Error("A numeric `seed` must be at most 2^53 in size; give a larger seed as a string.");
+    }
+    return formatDouble(seed);
+  }
+  if (typeof seed === "string") return seed;
+  throw new Error("`seed` must be one number or one string.");
+}
+
+// R: resolve_params(). Returns { name: { type, value } } in declared order.
+// Accepts and rejects the same values as R, with the same messages: numbers
+// must be numbers (not text), finite, and whole for integers; dates must be
+// text written YYYY-MM-DD that names a real day; strings must be text.
+export function resolveParams(params, declared) {
+  if (params === null || typeof params !== "object" || Array.isArray(params)) {
+    throw new Error("`params` must be a named list.");
+  }
+  // Own names only: `in` would also find names such as "constructor" or
+  // "toString" on the object prototype, which R does not know.
+  const unknown = Object.keys(params).filter((k) => !Object.hasOwn(declared, k));
+  if (unknown.length) throw new Error("Unknown parameter(s): " + unknown.join(", ") + ". See ds_params().");
+  const out = {};
+  for (const [nm, d] of Object.entries(declared)) {
+    const type = d.type || "string";
+    let v = Object.hasOwn(params, nm) ? params[nm] : d.default;
+    if (v === null || v === undefined || (typeof v === "number" && Number.isNaN(v))) {
+      throw new Error("Parameter " + nm + " must be one value.");
+    }
+    if (type === "integer") {
+      if (typeof v !== "number" || !Number.isInteger(v) || Math.abs(v) > 2147483647) {
+        throw new Error("Parameter " + nm + " must be a whole number (at most 2147483647 in size).");
+      }
+    } else if (type === "number") {
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        throw new Error("Parameter " + nm + " must be a finite number.");
+      }
+    } else if (type === "date") {
+      if (!isIsoDate(v)) throw new Error("Parameter " + nm + " must be a date (YYYY-MM-DD).");
+    } else if (type === "string") {
+      if (typeof v !== "string") throw new Error("Parameter " + nm + " must be a string.");
+    } else {
+      throw new Error("Parameter " + nm + " has unknown type '" + type + "'.");
+    }
+    out[nm] = { type, value: v };
+  }
+  return out;
+}
+
+// R: parse_date_param(). Text YYYY-MM-DD that names a real day.
+function isIsoDate(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(v + "T00:00:00Z");
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+}
+
+// R: param_literal()
+function paramLiteral({ type, value }) {
+  if (type === "date") return "CAST(" + sqlQuote(value) + " AS DATE)";
+  if (type === "integer") return "CAST(" + value + " AS INTEGER)";
+  if (type === "number") return "CAST(" + formatDouble(value) + " AS DOUBLE)";
+  return sqlQuote(value);
+}
+
+// R: bind_ev() in R/context.R
+async function bindEv(db, table) {
+  await db.exec("CREATE OR REPLACE TEMP VIEW ev AS SELECT * FROM " + table);
+}
+
+async function columnsOf(db, from) {
+  return (await db.query("SELECT * FROM " + from + " LIMIT 0")).columns;
+}
+
+// R: load_macros()
+async function loadMacros(db, engine, seed) {
+  const s = seed.replaceAll("'", "''");
+  for (const st of engine.macro_statements) await db.exec(st.replaceAll("{{seed}}", s));
+}
+
+// R: create_tables()
+async function createTables(db, engine) {
+  await db.exec(
+    "CREATE TABLE event_log (seq BIGINT, event_id VARCHAR, parent_id VARCHAR, " +
+      "event_type VARCHAR, workflow VARCHAR, event_dt DATE)"
+  );
+  for (const tb of engine.tables) {
+    const cols = tb.columns.map((c) => c.name + " " + c.type);
+    await db.exec(
+      "CREATE TABLE " + tb.name + " (" + [...cols, "event_id VARCHAR", "entered_dt DATE"].join(", ") + ")"
+    );
+  }
+  for (const ref of engine.reference) {
+    const cols = ref.columns.map((c) => c.name + " " + c.type);
+    await db.exec("CREATE TABLE " + ref.name + " (" + cols.join(", ") + ")");
+    if (ref.rows.length) {
+      const rows = ref.rows.map(
+        (r) =>
+          "(" +
+          r
+            .map((x, i) => (x === null ? "NULL" : "CAST(" + sqlQuote(x) + " AS " + ref.columns[i].type + ")"))
+            .join(", ") +
+          ")"
+      );
+      await db.exec("INSERT INTO " + ref.name + " VALUES " + rows.join(", "));
+    }
+  }
+}
+
+// R: new_run(). The database must be empty of the run's tables.
+async function newRun(db, engine, { params = {}, seed = 1, maxDepth = 12, onProgress = null } = {}) {
+  const root = engine.root;
+  const values = resolveParams(params, engine.params || {});
+  const run = {
+    db,
+    engine,
+    root,
+    seed: seedText(seed),
+    params: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.value])),
+    maxDepth,
+    trace: [],
+    evCounter: 0,
+    events: 0,
+    rows: 0,
+    onProgress,
+    t0: now(),
+    elapsed: null,
+  };
+  await loadMacros(db, engine, run.seed);
+  await createTables(db, engine);
+  const lit = Object.entries(values).map(([nm, v]) => paramLiteral(v) + " AS " + nm);
+  await db.exec("CREATE TABLE params AS SELECT " + (lit.length ? lit.join(", ") : "1 AS no_params"));
+  return run;
+}
+
+function now() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function progress(run, workflow, depth) {
+  if (typeof run.onProgress !== "function") return;
+  run.onProgress({
+    workflow,
+    depth,
+    events: run.events,
+    rows: run.rows,
+    seconds: (now() - run.t0) / 1000,
+  });
+}
+
+// R: ds_run(). Simulates a study and returns the run (keep it for snapshot()).
+export async function runStudy(db, engine, options = {}) {
+  const run = await newRun(db, engine, options);
+  const root = run.root;
+  const dt = "start_dt" in run.params ? "CAST(start_dt AS DATE)" : "CAST(NULL AS DATE)";
+  await db.exec(
+    "CREATE TEMP TABLE _ev_root AS SELECT " +
+      sqlQuote(root) + " AS event_id, CAST(NULL AS VARCHAR) AS parent_id, " +
+      sqlQuote(root) + " AS event_type, CAST(1 AS INTEGER) AS rep, " +
+      dt + " AS event_dt, * FROM params"
+  );
+  await db.exec(
+    "INSERT INTO event_log SELECT 1, event_id, parent_id, event_type, " +
+      sqlQuote(root) + ", event_dt FROM _ev_root"
+  );
+  run.events = 1;
+  run.t0 = now();
+  await runWorkflowIn(run, root, "_ev_root", 1, [root], 1, true);
+  run.elapsed = (now() - run.t0) / 1000;
+  progress(run, null, 0);
+  return run;
+}
+
+// R: run_workflow_in() in R/context.R. workr runs the steps in file order;
+// here a plain loop does.
+async function runWorkflowIn(run, id, evTable, depth, chain, nEvents, trace) {
+  const wf = run.engine.workflows[id];
+  if (!wf) throw new Error("Unknown workflow: " + id);
+  const frame = { run, wf, workflow: id, evTable, nEvents, depth, chain, trace };
+  await bindEv(run.db, evTable);
+  if (trace) progress(run, id, depth);
+  for (const st of wf.steps || []) {
+    if (st.name === "datasim::Sql") await sqlStep(frame, st);
+    else if (st.name === "datasim::Call") await callStep(frame, st);
+    else throw new Error("Workflow '" + id + "': unknown step " + st.name);
+  }
+}
+
+function addTrace(frame, step, kind, target, statement, rows) {
+  if (!frame.trace) return;
+  const run = frame.run;
+  run.trace.push({
+    seq: run.trace.length + 1,
+    workflow: frame.workflow,
+    batch: frame.evTable,
+    events: frame.nEvents,
+    depth: frame.depth,
+    step,
+    kind,
+    target: target ?? null,
+    statement,
+    rows,
+  });
+}
+
+// R: eval_when()
+async function evalWhen(run, when, frame, step) {
+  let res;
+  try {
+    res = await run.db.query("SELECT CAST((" + when + ") AS BOOLEAN) AS v FROM params");
+  } catch (e) {
+    throw new Error("`when` failed in workflow '" + frame.workflow + "', step '" + step + "': " + msg(e));
+  }
+  return res.rows.length > 0 && res.rows[0].v === true;
+}
+
+function msg(e) {
+  return e && e.message ? e.message : String(e);
+}
+
+// R: Sql() in R/steps.R
+async function sqlStep(frame, st) {
+  const run = frame.run;
+  const step = st.output;
+  const p = st.params || {};
+  if (p.when != null && !(await evalWhen(run, p.when, frame, step))) {
+    addTrace(frame, step, "Sql", null, "-- skipped: when " + p.when, 0);
+    return 0;
+  }
+  let total = 0;
+  for (const s of st.statements || []) {
+    let n;
+    try {
+      n = await run.db.exec(s);
+    } catch (e) {
+      throw new Error(
+        "SQL failed in workflow '" + frame.workflow + "', step '" + step + "' (chain " +
+          frame.chain.join(" > ") + "):\n" + msg(e) + "\n\nStatement:\n" + s
+      );
+    }
+    addTrace(frame, step, "Sql", null, s, n);
+    total += n;
+  }
+  if (frame.trace) run.rows += total;
+  return total;
+}
+
+// R: call_sql() in R/steps.R. Builds the statement that makes the callee's
+// event table; the text is the same as the R engine's.
+async function callSql(db, tbl, { as = null, where = null, rep = null, with: withMap = null, from = null, key = null }) {
+  const parentCols = await columnsOf(db, "ev");
+  const inherited = parentCols.filter((c) => !EVENT_COLS.includes(c));
+
+  let fromCols = [];
+  let fromSel = null;
+  if (from != null) {
+    const parts = from.trim().split(/\s+/).filter((x) => x.toLowerCase() !== "as");
+    fromCols = await columnsOf(db, parts[0]);
+    const taken = [...parentCols, ...EVENT_COLS, "parent_rep"];
+    const clash = [...new Set(fromCols.filter((c) => taken.includes(c)))];
+    if (clash.length) {
+      throw new Error("columns of `from` (" + from + ") clash with event columns: " + clash.join(", "));
+    }
+    fromSel = parts[parts.length - 1] + ".*";
+  }
+
+  let idSql, parentSql, typeSql;
+  if (as == null) {
+    idSql = "ev.event_id";
+    parentSql = "ev.parent_id";
+    typeSql = "ev.event_type";
+  } else {
+    idSql = "ev.event_id || '/' || " + sqlQuote(as) + " || ':' || CAST((" + (key ?? "_ds_rep.rep") + ") AS VARCHAR)";
+    parentSql = "ev.event_id";
+    typeSql = sqlQuote(as);
+  }
+  const repSql =
+    rep == null
+      ? "(SELECT 1 AS rep) _ds_rep"
+      : "LATERAL (SELECT unnest(range(1, CAST((" + rep + ") AS BIGINT) + 1)) AS rep) _ds_rep";
+  const innerSel = [
+    ...(inherited.length ? ["ev.* EXCLUDE (event_id, parent_id, event_type, parent_rep)"] : []),
+    ...(fromSel ? [fromSel] : []),
+    idSql + " AS event_id",
+    parentSql + " AS parent_id",
+    typeSql + " AS event_type",
+    "CAST(_ds_rep.rep AS INTEGER) AS rep",
+  ];
+  const inner =
+    "  SELECT " + innerSel.join(",\n         ") +
+    "\n  FROM (SELECT * EXCLUDE (rep), rep AS parent_rep FROM ev) ev" +
+    (from != null ? ",\n       " + from : "") +
+    ",\n       " + repSql;
+
+  const cols = [...inherited, ...fromCols, ...EVENT_COLS];
+  const replace = [];
+  const added = [];
+  for (const [nm, expr] of Object.entries(withMap || {})) {
+    (cols.includes(nm) ? replace : added).push("(" + expr + ") AS " + nm);
+  }
+  let outerSel = "ev.*" + (replace.length ? " REPLACE (" + replace.join(", ") + ")" : "");
+  outerSel = [outerSel, ...added].join(",\n       ");
+  const sql =
+    "CREATE TEMP TABLE " + tbl + " AS\n" +
+    "SELECT " + outerSel + "\n" +
+    "FROM (\n" + inner + "\n) ev" +
+    (where != null ? "\nWHERE " + where : "");
+  // The inner select (one row per new event, before `where`), for the NULL
+  // key check.
+  return { sql, inner };
+}
+
+// R: null_key_sql()
+function nullKeySql(inner) {
+  return (
+    "SELECT count(*) FILTER (WHERE event_id IS NULL) AS nul, count(*) AS n FROM (\n" +
+    inner + "\n) ev"
+  );
+}
+
+// R: Call() in R/steps.R
+async function callStep(frame, st) {
+  const run = frame.run;
+  const db = run.db;
+  const step = st.output;
+  const p = st.params || {};
+  const workflow = p.workflow;
+  if (p.when != null && !(await evalWhen(run, p.when, frame, step))) {
+    addTrace(frame, step, "Call", workflow, "-- skipped: when " + p.when, 0);
+    return 0;
+  }
+  const depth = frame.depth + 1;
+  const chain = [...frame.chain, workflow];
+
+  run.evCounter += 1;
+  const tbl = "_ev_" + run.evCounter;
+  let sql, inner;
+  try {
+    ({ sql, inner } = await callSql(db, tbl, {
+      as: p.as ?? null, where: p.where ?? null, rep: p.repeat ?? null,
+      with: p.with ?? null, from: p.from ?? null, key: p.key ?? null,
+    }));
+  } catch (e) {
+    throw new Error("Call of '" + workflow + "' in workflow '" + frame.workflow + "', step '" + step + "': " + msg(e));
+  }
+  const failed = (e) =>
+    new Error(
+      "Call of '" + workflow + "' failed in workflow '" + frame.workflow + "', step '" + step +
+        "' (chain " + frame.chain.join(" > ") + "):\n" + msg(e) + "\n\nStatement:\n" + sql
+    );
+
+  // A NULL key gives a NULL event id. Look for one before `where` runs: a
+  // `where` that reads ev.event_id would drop such rows without a word.
+  if (p.as != null && p.key != null) {
+    let nk;
+    try {
+      nk = (await db.query(nullKeySql(inner))).rows[0];
+    } catch (e) {
+      throw failed(e);
+    }
+    if (Number(nk.nul) > 0) {
+      throw new Error(
+        "Call of '" + workflow + "' as '" + p.as + "' in workflow '" + frame.workflow + "', step '" + step +
+          "': the `key` is NULL for " + Number(nk.nul) + " of " + Number(nk.n) +
+          " new events, so they have no event id; give a `key` that is never NULL."
+      );
+    }
+  }
+  try {
+    await db.exec(sql);
+  } catch (e) {
+    throw failed(e);
+  }
+  try {
+    const n = Number((await db.query("SELECT count(*) AS n FROM " + tbl)).rows[0].n);
+
+    // Only a Call that would run its callee counts towards the depth.
+    if (n > 0 && depth > run.maxDepth) {
+      throw new Error(
+        "Call depth " + depth + " exceeds max_depth = " + run.maxDepth + ". Chain: " + chain.join(" > ") +
+          ". A workflow that calls itself needs a `where` that eventually leaves no rows."
+      );
+    }
+
+    if (p.as != null && n > 0) {
+      const check = (
+        await db.query(
+          "SELECT (SELECT count(*) FILTER (WHERE event_id IS NULL) FROM " + tbl + ") AS nul, " +
+            "(SELECT count(event_id) - count(DISTINCT event_id) FROM " + tbl + ") AS dup, " +
+            "(SELECT count(*) FROM " + tbl + " t JOIN event_log l ON t.event_id = l.event_id) AS seen"
+        )
+      ).rows[0];
+      if (Number(check.nul) > 0) {
+        throw new Error(
+          "Call of '" + workflow + "' as '" + p.as + "' in workflow '" + frame.workflow + "', step '" + step +
+            "': the `key` is NULL for " + Number(check.nul) + " of " + n +
+            " new events, so they have no event id; give a `key` that is never NULL."
+        );
+      }
+      if (Number(check.dup) > 0 || Number(check.seen) > 0) {
+        throw new Error(
+          "Call of '" + workflow + "' as '" + p.as + "' in workflow '" + frame.workflow + "', step '" + step +
+            "' makes event ids that are not unique; give a `key` that names each child."
+        );
+      }
+      const cols = await columnsOf(db, tbl);
+      const dt = cols.includes("event_dt") ? "CAST(event_dt AS DATE)" : "CAST(NULL AS DATE)";
+      await db.exec(
+        "INSERT INTO event_log SELECT (SELECT coalesce(max(seq), 0) FROM event_log) + " +
+          "row_number() OVER (ORDER BY event_id), event_id, parent_id, event_type, " +
+          sqlQuote(workflow) + ", " + dt + " FROM " + tbl
+      );
+      if (frame.trace) run.events += n;
+    }
+    addTrace(frame, step, "Call", workflow, sql, n);
+
+    if (n === 0) return 0;
+    try {
+      await runWorkflowIn(run, workflow, tbl, depth, chain, n, frame.trace);
+    } finally {
+      // R: on.exit(bind_ev(con, frame$ev_table)) runs before the table drop.
+      await bindEv(db, frame.evTable);
+    }
+    return n;
+  } finally {
+    await db.exec("DROP TABLE IF EXISTS " + tbl);
+  }
+}
+
+// The study's declared tables, in the order the R engine keeps them.
+export function tableNames(engine) {
+  return engine.tables.map((t) => t.name);
+}
+
+// R: ds_snapshot(), the part that builds the views. Makes out_<table> for
+// every table as it stood on asOf (YYYY-MM-DD), then runs the snapshot
+// workflow. The views stay until the next snapshot; read them with
+// snapshotSql().
+export async function snapshot(run, asOf) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(asOf))) throw new Error("as_of must be one date (YYYY-MM-DD).");
+  const db = run.db;
+  const lit = "CAST(" + sqlQuote(asOf) + " AS DATE)";
+  for (const t of tableNames(run.engine)) {
+    await db.exec("CREATE OR REPLACE TEMP VIEW out_" + t + " AS SELECT * FROM " + t + " WHERE entered_dt <= " + lit);
+  }
+  const snap = "snapshot";
+  const wf = run.engine.workflows[snap];
+  if (wf) {
+    if (wf.level !== "snapshot") throw new Error("Workflow 'snapshot' must be of Type snapshot.");
+    await db.exec(
+      "CREATE OR REPLACE TEMP TABLE _ev_snapshot AS SELECT " +
+        "'snapshot' AS event_id, CAST(NULL AS VARCHAR) AS parent_id, 'snapshot' AS event_type, " +
+        "CAST(1 AS INTEGER) AS rep, " + lit + " AS event_dt, " + lit + " AS as_of, * FROM params"
+    );
+    // Snapshot event tables get their own counter range, as in R.
+    const saved = run.evCounter;
+    run.evCounter = 1000000;
+    try {
+      await runWorkflowIn(run, snap, "_ev_snapshot", 1, [snap], 1, false);
+    } finally {
+      run.evCounter = saved;
+    }
+    // The views may read ev: keep it bound to the snapshot event.
+    await bindEv(db, "_ev_snapshot");
+  }
+}
+
+// The columns ds_snapshot() returns for a table: the non-internal columns,
+// then event_id and entered_dt.
+export function snapshotColumns(engine, table) {
+  const tb = engine.tables.find((t) => t.name === table);
+  if (!tb) throw new Error("Unknown table: " + table);
+  return [...tb.columns.filter((c) => !c.internal).map((c) => c.name), "event_id", "entered_dt"];
+}
+
+// R: the read in ds_snapshot(): same columns, same order.
+export function snapshotSql(engine, table) {
+  const tb = engine.tables.find((t) => t.name === table);
+  const nm = tb.columns.filter((c) => !c.internal).map((c) => c.name);
+  return (
+    "SELECT " + [...nm, "event_id", "entered_dt"].join(", ") + " FROM out_" + table +
+    " ORDER BY event_id, " + [...nm, "entered_dt"].join(", ")
+  );
+}

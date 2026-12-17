@@ -1,0 +1,269 @@
+# Scheduled visits and what is collected at them: Raw_VISIT, Raw_LB, Raw_VS,
+# Raw_PK, Raw_OverallResponse and the visit forms of Raw_DATAENT.
+
+run <- ds_run()
+tb <- function(t) ds_table(run, t)
+subj <- tb("raw_subj")
+visit <- tb("raw_visit")
+lb <- tb("raw_lb")
+vs <- tb("raw_vs")
+pk <- tb("raw_pk")
+rs <- tb("raw_overallresponse")
+dataent <- tb("raw_dataent")
+log <- ds_event_log(run)
+plan <- DBI::dbGetQuery(run$con, "SELECT * FROM visit_plan ORDER BY visit_n")
+forms <- DBI::dbGetQuery(run$con, "SELECT * FROM visit_forms")
+lab_tests <- DBI::dbGetQuery(run$con, "SELECT * FROM lab_tests")
+pk_samples <- DBI::dbGetQuery(run$con, "SELECT * FROM pk_samples")
+dosed <- subj[!is.na(subj$firstdosedate), ]
+undosed <- subj$subjid[is.na(subj$firstdosedate)]
+study_end <- as.Date("2024-12-31")
+
+# The visit event a row belongs to (visit rows, vital signs and responses
+# share the visit's id; labs, samples and entries are its descendants).
+visit_of <- function(id) sub("^(.*/visit:[0-9]+).*$", "\\1", id)
+forms_of <- function(v, form) v %in% forms$form_visit[forms$form == form]
+
+test_that("visit tables have sane row counts in the default run", {
+  n_dosed <- nrow(dosed)
+  expect_gt(n_dosed, 40)
+  # Every dosed participant has at least screening and VISIT 1, at most 8;
+  # every other screened participant has the Screening visit only.
+  expect_gt(length(undosed), 0)
+  expect_gte(nrow(visit), 2 * n_dosed + length(undosed))
+  expect_lte(nrow(visit), nrow(plan) * n_dosed + length(undosed))
+  expect_equal(nrow(vs), nrow(visit))
+  lab_visits <- sum(forms_of(visit$foldername, "LB"))
+  expect_equal(nrow(lb), lab_visits * nrow(lab_tests))
+  expect_gt(nrow(lb), 5000)
+  expect_lt(nrow(lb), 40000)
+  pk_per_visit <- table(pk_samples$pk_visit)
+  expect_equal(nrow(pk), sum(pk_per_visit[visit$foldername], na.rm = TRUE))
+  expect_equal(nrow(rs), sum(forms_of(visit$foldername, "RS")))
+  per_visit <- table(forms$form_visit)
+  expect_equal(sum(dataent$form != "AE"), sum(per_visit[visit$foldername]))
+  expect_equal(sum(log$event_type == "visit"), nrow(visit))
+  expect_equal(sum(log$event_type == "lab"), nrow(lb))
+})
+
+test_that("visit keys are unique", {
+  expect_equal(anyDuplicated(paste(visit$subjid, visit$foldername)), 0)
+  expect_equal(anyDuplicated(paste(lb$subjid, lb$visnam, lb$lbtstnam)), 0)
+  expect_equal(anyDuplicated(paste(vs$subjid, vs$foldername)), 0)
+  expect_equal(anyDuplicated(paste(pk$subjid, pk$foldername, pk$pktpt)), 0)
+  expect_equal(anyDuplicated(paste(rs$subjid, rs$foldername)), 0)
+  de <- dataent[dataent$form != "AE", ]
+  expect_equal(anyDuplicated(paste(de$subjectname, de$visnam, de$form)), 0)
+  for (x in list(visit, lb, vs, pk, rs)) expect_equal(anyDuplicated(x$event_id), 0)
+})
+
+test_that("every visit row has an event and is entered on or after it", {
+  for (x in list(visit = visit, lb = lb, vs = vs, pk = pk, rs = rs)) {
+    expect_false(anyNA(x$event_id))
+    expect_false(anyNA(x$entered_dt))
+    expect_true(all(x$event_id %in% log$event_id))
+    dt <- log$event_dt[match(x$event_id, log$event_id)]
+    expect_true(all(x$entered_dt >= dt))
+  }
+  # Visit-level rows share the visit's event and its date.
+  expect_true(all(vs$event_id %in% visit$event_id))
+  expect_true(all(rs$event_id %in% visit$event_id))
+  expect_true(all(visit_of(lb$event_id) %in% visit$event_id))
+  expect_true(all(visit_of(pk$event_id) %in% visit$event_id))
+  i <- match(vs$event_id, visit$event_id)
+  expect_equal(vs$vs_dt, visit$visit_dt[i])
+  expect_equal(vs$foldername, visit$foldername[i])
+  i <- match(visit_of(lb$event_id), visit$event_id)
+  expect_equal(lb$lb_dt, visit$visit_dt[i])
+  expect_equal(lb$visnam, visit$foldername[i])
+  i <- match(visit_of(pk$event_id), visit$event_id)
+  expect_equal(pk$pkdat, visit$visit_dt[i])
+  i <- match(rs$event_id, visit$event_id)
+  expect_equal(rs$rs_dt, visit$visit_dt[i])
+})
+
+test_that("every screened participant has the Screening visit; later visits are for dosed participants", {
+  after <- list(
+    visit$subjid[visit$foldername != "Screening"], lb$subjid[lb$visnam != "Screening"],
+    vs$subjid[vs$foldername != "Screening"], pk$subjid, rs$subjid
+  )
+  for (x in after) expect_true(all(x %in% dosed$subjid))
+  # Screen failures and participants never dosed have the Screening visit only.
+  expect_true(all(visit$foldername[visit$subjid %in% undosed] == "Screening"))
+  expect_true(all(lb$visnam[lb$subjid %in% undosed] == "Screening"))
+  expect_true(all(vs$foldername[vs$subjid %in% undosed] == "Screening"))
+  # Every screened participant has a screening visit; every dosed one VISIT 1.
+  expect_setequal(visit$subjid[visit$foldername == "Screening"], subj$subjid)
+  expect_setequal(visit$subjid[visit$foldername == "VISIT 1"], dosed$subjid)
+  i <- match(visit$subjid, subj$subjid)
+  expect_true(all(visit$visit_dt <= subj$end_dt[i]))
+  expect_true(all(visit$visit_dt <= study_end))
+  sched <- visit$foldername != "Screening"
+  expect_true(all(visit$visit_dt[sched] >= subj$firstdosedate[i][sched]))
+  expect_true(all(visit$visit_dt[!sched] <= subj$firstdosedate[i][!sched], na.rm = TRUE))
+  expect_equal(visit$visit_dt[!sched], as.Date(subj$mincreated_dts[i][!sched]))
+  expect_true(all(visit$visit_dt[visit$foldername == "VISIT 1"] ==
+                    subj$firstdosedate[i][visit$foldername == "VISIT 1"]))
+  # Visits come in plan order, and a participant's kept visits are a prefix
+  # of the plan, apart from the End of Treatment visit of a participant who
+  # left early, which comes on the last day.
+  o <- order(visit$subjid, match(visit$foldername, plan$visnam))
+  v <- visit[o, ]
+  same <- v$subjid[-1] == v$subjid[-nrow(v)]
+  expect_true(all(v$visit_dt[-1][same] >= v$visit_dt[-nrow(v)][same]))
+  k <- match(v$foldername, plan$visnam)
+  eot <- match("End of Treatment", plan$visnam)
+  step_ok <- k[-1] == k[-nrow(v)] + 1 | k[-1] == eot
+  expect_true(all(step_ok[same]))
+  early <- v$foldername == "End of Treatment" &
+    v$visit_dt == subj$end_dt[match(v$subjid, subj$subjid)]
+  jumped <- c(FALSE, same & k[-1] == eot & k[-nrow(v)] + 1 != eot)
+  expect_true(all(early[jumped]))
+  # Participants who completed (end of study not reached) have all eight visits.
+  done <- dosed$subjid[dosed$end_dt - dosed$firstdosedate == 7 * 28 & dosed$end_dt < study_end]
+  expect_gt(length(done), 0)
+  expect_true(all(table(visit$subjid)[done] == nrow(plan)))
+})
+
+test_that("visit values follow the declared lists", {
+  expect_true(all(visit$foldername %in% plan$visnam))
+  expect_equal(visit$foldername, visit$instancename)
+  expect_equal(visit$invid, subj$invid[match(visit$subjid, subj$subjid)])
+  expect_true(all(lb$toxgrg_nsv %in% as.character(0:4)))
+  expect_gt(mean(lb$toxgrg_nsv == "0"), 0.9)
+  expect_gt(sum(lb$toxgrg_nsv != "0"), 0)
+  expect_false(anyNA(lb$lbresn))
+  # A measured test: grade 0 inside the normal range, graded outside it.
+  measured <- lb$lbtstnam %in% lab_tests$lbtstnam[is.na(lab_tests$lb_from)]
+  g0 <- lb$toxgrg_nsv == "0"
+  m0 <- measured & g0
+  m1 <- measured & !g0
+  expect_true(all(lb$lbresn[m0] >= lb$lbnrlo[m0] - 1e-9 & lb$lbresn[m0] <= lb$lbnrhi[m0] + 1e-9))
+  expect_true(all(lb$lbresn[m1] > lb$lbnrhi[m1] | lb$lbresn[m1] < lb$lbnrlo[m1]))
+  # A derived test is graded exactly when it lies beyond its abnormal side.
+  side <- lab_tests$lb_side[match(lb$lbtstnam, lab_tests$lbtstnam)]
+  beyond <- ifelse(side == "L", lb$lbresn < lb$lbnrlo, lb$lbresn > lb$lbnrhi)
+  expect_equal(!g0[!measured], beyond[!measured])
+  expect_true(all(lb$lbresn > 0))
+  expect_true(all(lb$lbtstnam %in% lab_tests$lbtstnam))
+  expect_true(all(vs$vsperf_std %in% c("Y", "N")))
+  expect_equal(is.na(vs$sysbp), vs$vsperf_std == "N")
+  done <- vs[vs$vsperf_std == "Y", ]
+  expect_true(all(abs(mean(done$sysbp) - 125) < 5, abs(mean(done$pulse) - 72) < 5))
+  expect_true(all(done$temp > 34 & done$temp < 40))
+  # Height is one value per participant.
+  expect_true(all(tapply(done$height, done$subjid, function(h) length(unique(h))) == 1))
+  expect_true(all(pk$pkperf %in% c("Yes", "No")))
+  expect_gt(mean(pk$pkperf == "Yes"), 0.85)
+  expect_true(all(pk$pktpt %in% pk_samples$pktpt))
+  expect_true(all(rs$ovrlresp %in% c("CR", "PR", "SD", "PD", "NE")))
+})
+
+test_that("visit forms are entered with the tables they record", {
+  de <- dataent[dataent$form != "AE", ]
+  expect_true(all(de$subjectname %in% subj$subject_nsv))
+  expect_true(all(de$visnam[de$subjectname %in% paste0(undosed, "-XXXX")] == "Screening"))
+  # Every screened participant's screening forms are entered.
+  for (f in forms$form[forms$form_visit == "Screening"]) {
+    expect_setequal(de$subjectname[de$visnam == "Screening" & de$form == f], subj$subject_nsv)
+  }
+  expect_true(all(de$data_entry_lag >= 0))
+  key <- paste(sub("-XXXX$", "", de$subjectname), de$visnam)
+  vkey <- paste(visit$subjid, visit$foldername)
+  expect_true(all(key %in% vkey))
+  expect_equal(de$visit_date, visit$visit_dt[match(key, vkey)])
+  expect_true(all(de$visit_date <= study_end))
+  # Each table is entered on the day its form is.
+  entered <- function(form, subjid, visnam) {
+    k <- de$form == form
+    de$entered_dt[k][match(paste(subjid, visnam), key[k])]
+  }
+  expect_equal(visit$entered_dt, entered("VISIT", visit$subjid, visit$foldername))
+  expect_equal(vs$entered_dt, entered("VS", vs$subjid, vs$foldername))
+  expect_equal(lb$entered_dt, entered("LB", lb$subjid, lb$visnam))
+  expect_equal(pk$entered_dt, entered("PK", pk$subjid, pk$foldername))
+  expect_equal(rs$entered_dt, entered("RS", rs$subjid, rs$foldername))
+})
+
+ds_close(run)
+
+test_that("a short study keeps every visit inside it", {
+  r <- ds_run(list(n_participants = 60, n_sites = 4, months = 3, enroll_months = 2, visit_gap_days = 14), seed = 5)
+  on.exit(ds_close(r))
+  s <- ds_table(r, "raw_subj")
+  v <- ds_table(r, "raw_visit")
+  expect_gt(nrow(v), 0)
+  i <- match(v$subjid, s$subjid)
+  expect_true(all(v$visit_dt <= s$end_dt[i]))
+  expect_true(all(v$visit_dt <= as.Date("2024-03-31")))
+  expect_true(all(v$subjid[v$foldername != "Screening"] %in% s$subjid[!is.na(s$firstdosedate)]))
+  l <- ds_table(r, "raw_lb")
+  expect_true(all(l$lb_dt <= as.Date("2024-03-31")))
+})
+
+test_that("ds_run_workflow: visit_schedule keeps the visits before the participant's end", {
+  ev <- data.frame(
+    event_id = c("p1", "p2", "p3"), subjid = c("S0001", "S0002", "S0003"), study_id = "DS-X",
+    invid = "0X001", event_dt = as.Date("2024-01-10"), screen_dt = as.Date("2024-01-10"),
+    first_dose_dt = as.Date("2024-02-01"),
+    end_dt = as.Date("2024-02-01") + c(7L * 28L, 60L, 60L),
+    end_reason = c("completed", "death", "dropout"),
+    study_end_dt = as.Date("2024-12-31"), entry_lag = 3L, site_lag_factor = 1
+  )
+  r <- ds_run_workflow("visit_schedule", ev, seed = 2)
+  on.exit(ds_close(r))
+  v <- ds_table(r, "raw_visit")
+  expect_equal(sum(v$subjid == "S0001"), 8)
+  # 60 days with 28-day gaps: screening, VISIT 1 (day 0), VISIT 2 (28), VISIT 3 (56).
+  expect_equal(v$foldername[v$subjid == "S0002"], c("Screening", "VISIT 1", "VISIT 2", "VISIT 3"))
+  # Leaving early other than by death adds the End of Treatment visit on the last day.
+  expect_equal(
+    v$foldername[v$subjid == "S0003"],
+    c("Screening", "VISIT 1", "VISIT 2", "VISIT 3", "End of Treatment")
+  )
+  expect_equal(v$visit_dt[v$subjid == "S0003" & v$foldername == "End of Treatment"], ev$end_dt[3])
+  expect_true(all(v$visit_dt <= ev$end_dt[match(v$subjid, ev$subjid)]))
+  expect_equal(v$visit_dt[v$foldername == "Screening"], as.Date(rep("2024-01-10", 3)))
+  expect_true(all(sub("/visit:.*$", "", v$event_id) %in% ev$event_id))
+  # Only the visit of the participant whose treatment ran its course writes
+  # an end of treatment record, dated that visit.
+  d <- ds_table(r, "raw_sdrgcomp")
+  expect_equal(d$subjid, "S0001")
+  expect_equal(d$sdrgend_dt, v$visit_dt[v$subjid == "S0001" & v$foldername == "End of Treatment"])
+  expect_equal(d$sdrgyn, "Y")
+})
+
+test_that("ds_run_workflow: visit writes what its forms list", {
+  ev <- data.frame(
+    event_id = "p1/visit:2", parent_id = "p1", subjid = "S0001", study_id = "DS-X", invid = "0X001",
+    visnam = "VISIT 1", visit_n = 2L, visit_gaps = 0L, event_dt = as.Date("2024-02-01"),
+    first_dose_dt = as.Date("2024-02-01"), end_dt = as.Date("2024-08-20"), end_reason = "completed",
+    entry_lag = 0L, site_lag_factor = 1, study_end_dt = as.Date("2024-12-31")
+  )
+  r <- ds_run_workflow("visit", ev, seed = 4)
+  on.exit(ds_close(r))
+  expect_equal(nrow(ds_table(r, "raw_visit")), 1)
+  expect_equal(nrow(ds_table(r, "raw_vs")), 1)
+  expect_equal(nrow(ds_table(r, "raw_lb")), nrow(lab_tests))
+  expect_setequal(ds_table(r, "raw_pk")$pktpt, pk_samples$pktpt[pk_samples$pk_visit == "VISIT 1"])
+  expect_equal(nrow(ds_table(r, "raw_overallresponse")), 0)
+  de <- ds_table(r, "raw_dataent")
+  expect_setequal(de$form, forms$form[forms$form_visit == "VISIT 1"])
+  expect_true(all(de$visit_date == as.Date("2024-02-01")))
+})
+
+test_that("ds_run_workflow: lab_panel writes one result per test", {
+  ev <- data.frame(
+    event_id = "p1/visit:1/lab_panel:LB", subjid = "S0001", study_id = "DS-X", visnam = "Screening",
+    event_dt = as.Date("2024-01-10"), entry_lag = 2L
+  )
+  r <- ds_run_workflow("lab_panel", ev, seed = 9)
+  on.exit(ds_close(r))
+  x <- ds_table(r, "raw_lb")
+  expect_equal(nrow(x), nrow(lab_tests))
+  expect_setequal(x$lbtstnam, lab_tests$lbtstnam)
+  expect_true(all(x$lb_dt == as.Date("2024-01-10")))
+  expect_true(all(x$entered_dt == as.Date("2024-01-12")))
+  expect_true(all(startsWith(x$event_id, "p1/visit:1/lab_panel:LB/lab:")))
+})
+

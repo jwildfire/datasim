@@ -1,0 +1,37 @@
+meta:
+  Type: leaf
+  ID: raw_enroll
+  Description: >-
+    The enrollment record (Raw_ENROLL): enrollyn Y for an enrolled
+    participant and N for a screen failure, dated the day screening ended.
+  Reads: [ev]
+  Appends: [raw_enroll]
+  Calls: []
+table:
+  name: raw_enroll
+  gsm: Raw_ENROLL
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: invid, type: VARCHAR}
+    - {name: country, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: subjectid, type: VARCHAR}
+    - {name: enrollyn, type: VARCHAR}
+    - {name: enroll_dt, type: DATE}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_enroll BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.invid,
+          ev.country,
+          ev.subjid,
+          ev.study_id || '-' || ev.subjid AS subjectid,
+          CASE WHEN ev.enrolled THEN 'Y' ELSE 'N' END AS enrollyn,
+          ev.event_dt AS enroll_dt,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

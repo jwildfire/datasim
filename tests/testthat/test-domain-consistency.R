@@ -1,0 +1,128 @@
+# Clinical consistency across domains: rules a reader of the data would
+# expect to hold, checked on one larger study (it has deaths, nonstarters,
+# early leavers and participants still on study at the end).
+
+run <- ds_run(list(n_participants = 300, n_sites = 20), seed = 7)
+tb <- function(t) ds_table(run, t)
+subj <- tb("raw_subj")
+ae <- tb("raw_ae")
+cm <- tb("raw_conmeds")
+pd <- tb("raw_pd")
+vs <- tb("raw_vs")
+lb <- tb("raw_lb")
+rs <- tb("raw_overallresponse")
+death <- tb("raw_death")
+studcomp <- tb("raw_studcomp")
+lab_tests <- DBI::dbGetQuery(run$con, "SELECT * FROM lab_tests")
+last_day <- function(id) subj$end_dt[match(id, subj$subjid)]
+
+test_that("adverse events are fatal only for a death they caused, and none outlasts the participant", {
+  expect_true(all(ae$aetoxgr %in% 1:5))
+  expect_true(all(ae$aeser[ae$aetoxgr >= 4] == "Y"))
+  # Grade 5 belongs only to a death whose cause is an adverse event: one per
+  # such death, serious, ending on the day of death.
+  by_ae <- death$subjid[death$deathcls == "Adverse Event"]
+  expect_gt(length(by_ae), 0)
+  g5 <- ae[ae$aetoxgr == 5, ]
+  expect_setequal(g5$subjid, by_ae)
+  expect_equal(anyDuplicated(g5$subjid), 0)
+  expect_equal(g5$aeen_dt, death$death_dt[match(g5$subjid, death$subjid)])
+  expect_true(all(ae$aeen_dt <= last_day(ae$subjid), na.rm = TRUE))
+  # An event still open at the end has no end date and is ongoing.
+  open <- is.na(ae$aeen_dt)
+  expect_gt(sum(open), 0)
+  expect_true(all(ae$aeongo[open] == "Y"))
+  expect_true(all(ae$aeongo[!open] == "N"))
+  # A participant who died has no ongoing event.
+  expect_gt(nrow(death), 0)
+  expect_false(any(ae$aeongo[ae$subjid %in% death$subjid] == "Y"))
+  expect_true(all(cm$cmen_dt <= last_day(cm$subjid), na.rm = TRUE))
+})
+
+test_that("a snapshot shows an open adverse event as ongoing with no end date", {
+  s <- ds_snapshot(run, "2025-06-30")$Raw_AE
+  expect_equal(is.na(s$aeen_dt), s$aeongo == "Y")
+  expect_equal(sum(is.na(s$aeen_dt)), sum(is.na(ae$aeen_dt)))
+})
+
+test_that("random deviations never use the eligibility categories", {
+  elig <- pd$crocategory %in% c("Inclusion Criteria", "Exclusion Criteria")
+  expect_true(all(grepl("/pd:eligibility$", pd$event_id[elig])))
+  terms <- DBI::dbGetQuery(run$con, "SELECT DISTINCT category FROM pd_terms")$category
+  expect_setequal(terms, c("Informed Consent", "Missing Data", "Study Procedures"))
+})
+
+test_that("no row of a participant is visible before the participant's record", {
+  dates <- as.Date(c("2024-01-20", "2024-02-15", "2024-04-07", "2024-06-28"))
+  for (d in dates) {
+    s <- ds_snapshot(run, d)
+    ids <- s$Raw_SUBJ$subjid
+    for (dom in c("Raw_IE", "Raw_Baseline", "Raw_VISIT", "Raw_LB", "Raw_VS", "Raw_ENROLL", "Raw_AE")) {
+      expect_true(all(s[[dom]]$subjid %in% ids), info = paste(d, dom))
+    }
+    nsv <- s$Raw_SUBJ$subject_nsv
+    expect_true(all(s$Raw_DATAENT$subjectname %in% nsv), info = paste(d, "Raw_DATAENT"))
+    # Randomization only with its enrollment record.
+    expect_true(all(s$Raw_Randomization$subjid %in% s$Raw_ENROLL$subjid), info = paste(d, "rand"))
+    # Before enrollment the participant shows as not enrolled.
+    y <- s$Raw_SUBJ$enrollyn == "Y"
+    expect_true(all(s$Raw_SUBJ$enrolldt[y] <= d), info = d)
+    expect_true(all(is.na(s$Raw_SUBJ$enrolldt[!y])), info = d)
+  }
+})
+
+test_that("visit tables are entered no earlier than the visit record", {
+  v <- tb("raw_visit")
+  vkey <- paste(v$subjid, v$foldername)
+  ventered <- function(subjid, folder) v$entered_dt[match(paste(subjid, folder), vkey)]
+  expect_true(all(lb$entered_dt >= ventered(lb$subjid, lb$visnam)))
+  expect_true(all(vs$entered_dt >= ventered(vs$subjid, vs$foldername)))
+  pk <- tb("raw_pk")
+  expect_true(all(pk$entered_dt >= ventered(pk$subjid, pk$foldername)))
+  expect_true(all(rs$entered_dt >= ventered(rs$subjid, rs$foldername)))
+})
+
+test_that("site and study status follow the dates", {
+  early <- ds_snapshot(run, "2024-03-01")
+  expect_true(all(early$Raw_SITE$site_status == "Active"))
+  expect_equal(early$Raw_STUDY$status, "Active")
+  after_end <- ds_snapshot(run, "2025-01-15")
+  expect_true(all(after_end$Raw_SITE$site_status == "Closed"))
+  expect_equal(after_end$Raw_STUDY$status, "Active")
+  after_lock <- ds_snapshot(run, "2025-02-15")
+  expect_equal(after_lock$Raw_STUDY$status, "Closed")
+})
+
+test_that("study metadata matches the study", {
+  st <- tb("raw_study")
+  expect_equal(st$num_plan_subj, 225L)
+  expect_equal(st$therapeutic_area, "Oncology")
+  expect_true(st$protocol_indication %in% c("Non-Small Cell Lung Cancer", "Breast Cancer", "Colorectal Cancer"))
+})
+
+test_that("progression is final and a death from disease follows a progression", {
+  o <- rs[order(rs$subjid, rs$rs_dt), ]
+  after_pd <- ave(o$ovrlresp == "PD", o$subjid, FUN = function(x) c(FALSE, cumsum(x)[-length(x)] > 0))
+  expect_gt(sum(o$ovrlresp == "PD"), 0)
+  expect_true(all(o$ovrlresp[as.logical(after_pd)] == "PD"))
+  disease <- death$deathcls %in% c("Progressive Disease", "Disease Recurrence")
+  had_pd <- vapply(seq_len(nrow(death)), function(i) {
+    any(rs$subjid == death$subjid[i] & rs$ovrlresp == "PD" & rs$rs_dt <= death$death_dt[i])
+  }, logical(1))
+  expect_true(all(had_pd[disease]))
+})
+
+test_that("vital signs and lab results stay within plausible limits", {
+  d <- vs[vs$vsperf_std == "Y", ]
+  expect_true(all(d$diabp < d$sysbp))
+  expect_true(all(d$sysbp >= 85 & d$sysbp <= 200))
+  expect_true(all(d$pulse >= 45 & d$pulse <= 150))
+  expect_true(all(d$resp >= 10 & d$resp <= 30))
+  i <- match(lb$lbtstnam, lab_tests$lbtstnam)
+  expect_true(all(lb$lbresn >= lab_tests$lb_min[i] - 1e-9))
+  expect_true(all(lb$lbresn <= lab_tests$lb_max[i] + 1e-9))
+  expect_lte(max(lb$lbresn[lb$lbtstnam == "Urine pH"]), 9)
+  expect_true(all(lab_tests$lb_min < lab_tests$lb_lo & lab_tests$lb_max > lab_tests$lb_hi))
+})
+
+ds_close(run)

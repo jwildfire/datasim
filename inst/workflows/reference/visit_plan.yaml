@@ -1,0 +1,23 @@
+meta:
+  Type: reference
+  ID: visit_plan
+  Description: >-
+    The visit schedule: a screening visit, then visits a whole number of
+    visit gaps after first dose (visit_gaps; empty for screening). Treatment
+    runs five gaps; the follow-up visit comes two gaps after the end of
+    treatment, seven gaps from first dose.
+table:
+  name: visit_plan
+  columns:
+    - {name: visit_n, type: INTEGER}
+    - {name: visnam, type: VARCHAR}
+    - {name: visit_gaps, type: INTEGER}
+rows:
+  - [1, Screening, ~]
+  - [2, VISIT 1, 0]
+  - [3, VISIT 2, 1]
+  - [4, VISIT 3, 2]
+  - [5, VISIT 4, 3]
+  - [6, VISIT 5, 4]
+  - [7, End of Treatment, 5]
+  - [8, Follow-up, 7]

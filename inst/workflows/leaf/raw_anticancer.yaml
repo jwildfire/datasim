@@ -1,0 +1,31 @@
+meta:
+  Type: leaf
+  ID: raw_anticancer
+  Description: >-
+    One new anticancer therapy (Raw_AntiCancer) started after the first dose
+    of study treatment: radiotherapy or other chemotherapy, half each.
+  Reads: [ev]
+  Appends: [raw_anticancer]
+  Calls: []
+table:
+  name: raw_anticancer
+  gsm: Raw_AntiCancer
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: cmtrt, type: VARCHAR}
+    - {name: cmst_dt, type: DATE}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_anticancer BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          CASE WHEN u(ev.event_id, 'therapy') < 0.5 THEN 'RADIOTHERAPY' ELSE 'OTHER CHEMOTHERAPY' END AS cmtrt,
+          ev.event_dt AS cmst_dt,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev
