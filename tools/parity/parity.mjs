@@ -1,0 +1,305 @@
+// Parity check: the JavaScript engine (site/engine/datasim-engine.mjs on
+// DuckDB-Wasm in Node) and the R engine (the datasim package on DuckDB in R)
+// must make the same rows, and stop with the same errors.
+//
+// For each study case below it runs the study in both engines and compares,
+// by row count and digest:
+//   - every declared table, every reference table, params and event_log,
+//     with all their columns, and the column names and types of each;
+//   - the snapshot tables (as ds_snapshot() returns them) at a few dates,
+//     including the order of their rows;
+//   - the step trace (every statement each engine ran, its text and rows).
+// The fixture cases run the small workflow set in tools/parity/fixture,
+// which takes the engine's `when` and error paths, and a set of parameter
+// and seed values each engine must accept or reject alike. A case that stops
+// with an error must stop in both engines, with the same message, and the
+// cases marked error must stop.
+//
+// The digest is computed by the same SQL text in both engines: each value
+// cast to text and written with its length in front (NULL as a bare NULL),
+// the values of a row joined, md5 of that, then md5 of all row hashes in
+// sorted order (so row order inside a table does not matter but every value
+// and every duplicate does). For snapshot tables a second digest takes the
+// row hashes in the order the rows were returned.
+//
+// Prints one line per table and exits 1 on any difference.
+// Run from the repository root:  node tools/parity/parity.mjs
+// See tools/parity/README.md.
+
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "..", "..");
+const require = createRequire(path.join(here, "package.json"));
+
+const { runStudy, snapshot, snapshotSql, tableNames } = await import(
+  path.join(repo, "site", "engine", "datasim-engine.mjs")
+);
+const { wrapConnection } = await import(path.join(repo, "site", "engine", "duckdb-db.mjs"));
+
+const CASES = [
+  { name: "default", seed: 1, params: {}, as_of: ["2024-04-15", "2024-12-31", "2099-12-31"] },
+  {
+    name: "seed7-busy",
+    seed: 7,
+    params: { n_participants: 60, n_sites: 4, ae_rate: 1.2, screen_fail_rate: 0.4, conmed_prob: 0.7 },
+    as_of: ["2024-03-01", "2024-09-30"],
+  },
+  {
+    name: "string-seed-long",
+    seed: "trial-b",
+    params: {
+      n_participants: 250, n_sites: 15, start_dt: "2023-03-15", months: 18, enroll_months: 9,
+      screen_fail_rate: 0.1, ae_rate: 0.3, dropout_rate: 0.3, visit_gap_days: 14, entry_lag_mean: 7.5,
+    },
+    as_of: ["2023-06-01", "2024-01-31", "2024-09-14"],
+  },
+  {
+    name: "tiny-no-ae",
+    seed: 20261217,
+    params: { n_participants: 5, n_sites: 3, ae_rate: 0, conmed_prob: 0 },
+    as_of: ["2024-02-01", "2024-12-31"],
+  },
+  {
+    // The parameters the cases above leave at their defaults.
+    name: "other-params",
+    seed: "x'y|z",
+    params: {
+      study_id: "A'B|C", n_participants: 80, n_sites: 5, query_rate: 0.6, ie_violation_rate: 0.3,
+      pd_rate: 0.9, consent_withdrawal_share: 0.8, anticancer_prob: 1, dropout_rate: 0.4, months: 10,
+    },
+    as_of: ["2024-05-31", "2024-10-31", "2025-03-01"],
+  },
+  // The fixture: `when` true, false and NULL, then the error paths.
+  { name: "fixture", fixture: true, seed: 3, params: {}, as_of: ["2024-01-03", "2024-12-31"] },
+  { name: "fixture-no-when", fixture: true, seed: 3, params: { prob: 0.2, n_kids: 0 }, as_of: ["2024-12-31"] },
+  { name: "fixture-null-key", fixture: true, seed: 3, params: { mode: 1 }, error: true },
+  { name: "fixture-duplicate-key", fixture: true, seed: 3, params: { mode: 2 }, error: true },
+  { name: "fixture-max-depth", fixture: true, seed: 3, params: { mode: 3 }, max_depth: 6, error: true },
+  // Parameter and seed values: both engines accept or reject each alike.
+  ...[
+    [{ n_kids: "60" }, true], [{ n_kids: "" }, true], [{ n_kids: true }, true], [{ n_kids: [2] }, true],
+    [{ n_kids: 2.5 }, true], [{ n_kids: 3000000000 }, true], [{ prob: "0.5" }, true],
+    [{ start_dt: "2024-02-30" }, true], [{ start_dt: "2024/01/05" }, true], [{ start_dt: "2024-1-5" }, true],
+    [{ start_dt: 20240105 }, true], [{ label: 5 }, true], [{ label: "ok" }, false], [{ nope: 1 }, true],
+    // Names on every JavaScript object, which are not parameters.
+    [{ constructor: 1 }, true], [{ toString: 1 }, true], [{ hasOwnProperty: 1 }, true],
+  ].map(([params, error], i) => ({ name: "params-" + (i + 1), fixture: true, seed: 1, params, error })),
+  ...[[2 ** 53, false], [2 ** 53 + 2, true], [-(2 ** 53) - 2, true], [1.5, true], ["123456789012345678", false]].map(
+    ([seed, error], i) => ({ name: "seed-" + (i + 1), fixture: true, seed, params: {}, error })
+  ),
+];
+
+// --- DuckDB-Wasm in Node --------------------------------------------------
+const duckdb = require("@duckdb/duckdb-wasm/blocking");
+const dist = path.dirname(require.resolve("@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm"));
+const bundles = {
+  mvp: { mainModule: path.join(dist, "duckdb-mvp.wasm"), mainWorker: path.join(dist, "duckdb-node-mvp.worker.cjs") },
+  eh: { mainModule: path.join(dist, "duckdb-eh.wasm"), mainWorker: path.join(dist, "duckdb-node-eh.worker.cjs") },
+};
+
+// The settings the Demo page runs on its connection (site/demo/demo.js,
+// DB_SETTINGS) before any workflow SQL, so the engine is checked under them:
+// no extension auto-install or auto-load, no file or network access, and the
+// configuration locked. r-side.R runs the same statements on the R side.
+const DB_SETTINGS = [
+  "SET autoinstall_known_extensions = false",
+  "SET autoload_known_extensions = false",
+  "SET enable_external_access = false",
+  "SET lock_configuration = true",
+];
+
+async function openDb() {
+  const db = await duckdb.createDuckDB(bundles, new duckdb.VoidLogger(), duckdb.NODE_RUNTIME);
+  await db.instantiate();
+  const conn = db.connect();
+  for (const sql of DB_SETTINGS) conn.query(sql);
+  return { db, conn, api: wrapConnection(conn) };
+}
+
+// --- The digest, the same SQL text on both sides ---------------------------
+function quoteIdent(c) {
+  return '"' + c.replaceAll('"', '""') + '"';
+}
+
+// cols: [{ name, type }]; with a type, each value is cast to it first (used
+// for snapshot tables, which R reads into data frames and writes back).
+// Each value is written as <length>:<text>, NULL as NULL, so no two rows of
+// different values hash alike. With ordered, o is the digest of the row
+// hashes in the table's own row order (rowid).
+function digestSql(src, cols, ordered = false) {
+  const vals = cols.map((c) => {
+    const v = c.type ? "CAST(" + quoteIdent(c.name) + " AS " + c.type + ")" : quoteIdent(c.name);
+    const t = "CAST(" + v + " AS VARCHAR)";
+    return "coalesce(CAST(length(" + t + ") AS VARCHAR) || ':' || " + t + ", 'NULL')";
+  });
+  return (
+    "SELECT count(*) AS n, coalesce(md5(string_agg(h, ',' ORDER BY h)), '-') AS d" +
+    (ordered ? ", coalesce(md5(string_agg(h, ',' ORDER BY rid)), '-') AS o" : "") +
+    " FROM (SELECT md5(concat_ws('|', " + vals.join(", ") + "))" + " AS h" +
+    (ordered ? ", rowid AS rid" : "") + " FROM " + src + ") x"
+  );
+}
+
+// The column names and types of a table, in order.
+function schemaSql(table) {
+  return (
+    "SELECT count(*) AS n, coalesce(md5(string_agg(column_name || ' ' || data_type, ',' " +
+    "ORDER BY ordinal_position)), '-') AS d FROM information_schema.columns WHERE table_name = " +
+    "'" + table.replaceAll("'", "''") + "'"
+  );
+}
+
+// --- JavaScript side ---------------------------------------------------------
+const siteEngine = JSON.parse(fs.readFileSync(path.join(repo, "site", "data", "engine.json"), "utf8"));
+const fixtureDir = path.join("tools", "parity", "fixture");
+const fixtureEngine = JSON.parse(rScript("fixture-engine.R", ""));
+
+async function jsCase(c) {
+  const engine = c.fixture ? fixtureEngine : siteEngine;
+  const { conn, api } = await openDb();
+  let run;
+  try {
+    run = await runStudy(api, engine, { params: c.params, seed: c.seed, maxDepth: c.max_depth ?? 12 });
+  } catch (e) {
+    conn.close();
+    return { error: e && e.message ? e.message : String(e) };
+  }
+  const items = [];
+  const full = [...tableNames(engine), ...engine.reference.map((r) => r.name), "params", "event_log"];
+  for (const t of full) {
+    const cols = (await api.query("SELECT * FROM " + t + " LIMIT 0")).columns.map((name) => ({ name }));
+    items.push({ name: t, sql: digestSql(t, cols) });
+    items.push({ name: t + " (columns)", sql: schemaSql(t) });
+  }
+  for (const d of c.as_of || []) {
+    await snapshot(run, d);
+    for (const tb of engine.tables) {
+      const cols = [
+        ...tb.columns.filter((x) => !x.internal).map((x) => ({ name: x.name, type: x.type })),
+        { name: "event_id", type: "VARCHAR" },
+        { name: "entered_dt", type: "DATE" },
+      ];
+      // The rows in the order the snapshot returns them, as R's data frame.
+      await api.exec("CREATE OR REPLACE TEMP TABLE _parity_snap AS " + snapshotSql(engine, tb.name));
+      const sql = digestSql("_parity_snap", cols, true);
+      const r = (await api.query(sql)).rows[0];
+      items.push({ name: "snapshot " + d + " " + tb.gsm, snapshot: { as_of: d, gsm: tb.gsm }, sql, js: r });
+    }
+  }
+  for (const it of items) {
+    if (!it.js) it.js = (await api.query(it.sql)).rows[0];
+  }
+  const trace = run.trace.map((t) => ({
+    workflow: t.workflow, batch: t.batch, events: t.events, depth: t.depth, step: t.step,
+    kind: t.kind, target: t.target, statement: t.statement, rows: t.rows,
+  }));
+  conn.close();
+  return { items, trace, elapsed: run.elapsed };
+}
+
+// --- R side ------------------------------------------------------------------
+function rScript(file, input) {
+  const res = spawnSync("Rscript", [path.join(here, file)], {
+    cwd: repo,
+    input,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (res.status !== 0) {
+    process.stderr.write(res.stderr || "");
+    throw new Error("Rscript " + file + " failed with status " + res.status);
+  }
+  return res.stdout;
+}
+
+function rSide(payload) {
+  return JSON.parse(rScript("r-side.R", JSON.stringify(payload)));
+}
+
+// --- Compare -------------------------------------------------------------
+function same(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+let bad = 0;
+const js = [];
+for (const c of CASES) js.push(await jsCase(c));
+const payload = {
+  cases: CASES.map((c, i) => ({
+    name: c.name, seed: c.seed, params: c.params, max_depth: c.max_depth ?? 12,
+    workflows: c.fixture ? fixtureDir : null,
+    digests: (js[i].items || []).map((it) => ({ name: it.name, sql: it.sql, snapshot: it.snapshot || null })),
+  })),
+};
+const r = rSide(payload);
+
+const w = Math.max(...js.flatMap((x) => (x.items || []).map((it) => it.name.length)), 24);
+for (let i = 0; i < CASES.length; i++) {
+  const c = CASES[i];
+  const rc = r.cases[i];
+  console.log("\ncase " + c.name + " (seed " + JSON.stringify(c.seed) + ", params " + JSON.stringify(c.params) + ")");
+  if (!!c.error !== !!(js[i].error || rc.error)) {
+    bad++;
+    console.log("  " + (c.error ? "should stop with an error but did not" : "stopped with an error") + "  DIFFERENT");
+  }
+  if (js[i].error || rc.error) {
+    // Both must stop, with the same message.
+    const ok = !!js[i].error && !!rc.error && rc.error === js[i].error;
+    if (!ok) bad++;
+    console.log("  " + "stops with an error".padEnd(w) + "  " + (ok ? "equal" : "DIFFERENT"));
+    console.log("    R  " + (rc.error ? JSON.stringify(rc.error).slice(0, 300) : "(no error)"));
+    console.log("    JS " + (js[i].error ? JSON.stringify(js[i].error).slice(0, 300) : "(no error)"));
+    continue;
+  }
+  console.log("  " + "table".padEnd(w) + "  " + "rows R".padStart(7) + "  " + "rows JS".padStart(7) + "  result");
+  for (const it of js[i].items) {
+    const rr = rc.digests[it.name];
+    const ok = rr && Number(rr.n) === Number(it.js.n) && rr.d === it.js.d && (it.js.o === undefined || rr.o === it.js.o);
+    if (!ok) bad++;
+    console.log(
+      "  " + it.name.padEnd(w) + "  " + String(rr ? rr.n : "-").padStart(7) + "  " +
+        String(it.js.n).padStart(7) + "  " + (ok ? "equal" : "DIFFERENT")
+    );
+  }
+  const rt = rc.trace;
+  const jt = js[i].trace;
+  let tOk = rt.length === jt.length;
+  let firstDiff = -1;
+  for (let k = 0; k < Math.min(rt.length, jt.length); k++) {
+    if (!same(rt[k], jt[k])) {
+      tOk = false;
+      firstDiff = k;
+      break;
+    }
+  }
+  if (!tOk) bad++;
+  console.log(
+    "  " + "trace (statements run)".padEnd(w) + "  " + String(rt.length).padStart(7) + "  " +
+      String(jt.length).padStart(7) + "  " + (tOk ? "equal" : "DIFFERENT")
+  );
+  if (firstDiff >= 0) {
+    const a = rt[firstDiff];
+    const b = jt[firstDiff];
+    const keys = Object.keys(a).filter((k) => !same(a[k], b[k]));
+    console.log("    first difference at statement " + (firstDiff + 1) + " (" + a.workflow + ", step " + a.step + "): " + keys.join(", "));
+    for (const k of keys) {
+      console.log("    R  " + k + ": " + JSON.stringify(a[k]).slice(0, 300));
+      console.log("    JS " + k + ": " + JSON.stringify(b[k]).slice(0, 300));
+    }
+  }
+}
+console.log("\n" + (r.duckdb ? "R: DuckDB " + r.duckdb + "; " : "") + "JS: DuckDB-Wasm " + (await wasmVersion()));
+console.log(bad ? "parity: " + bad + " difference(s)" : "parity: all equal");
+process.exit(bad ? 1 : 0);
+
+async function wasmVersion() {
+  const { conn, api } = await openDb();
+  const v = (await api.query("SELECT version() AS v")).rows[0].v;
+  conn.close();
+  return v;
+}

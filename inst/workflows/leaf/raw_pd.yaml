@@ -1,0 +1,38 @@
+meta:
+  Type: leaf
+  ID: raw_pd
+  Description: >-
+    One protocol deviation (Raw_PD) with its category and description.
+    Deviations of the inclusion or exclusion criteria are always deemed
+    important; others with chance 0.5.
+  Reads: [ev]
+  Appends: [raw_pd]
+  Calls: []
+table:
+  name: raw_pd
+  gsm: Raw_PD
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjectenrollmentnumber, type: VARCHAR, gsm: subjid}
+    - {name: deemedimportant, type: VARCHAR}
+    - {name: crocategory, type: VARCHAR, gsm: dvdecod}
+    - {name: description, type: VARCHAR, gsm: dvterm}
+    - {name: deviationdate, type: TIMESTAMP, gsm: dvdtm}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_pd BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid AS subjectenrollmentnumber,
+          CASE WHEN ev.pd_category IN ('Inclusion Criteria', 'Exclusion Criteria') THEN 'Yes'
+               WHEN u(ev.event_id, 'important') < 0.5 THEN 'Yes'
+               ELSE 'No' END AS deemedimportant,
+          ev.pd_category AS crocategory,
+          ev.pd_description AS description,
+          CAST(ev.event_dt AS TIMESTAMP) AS deviationdate,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

@@ -1,0 +1,50 @@
+meta:
+  Type: leaf
+  ID: raw_overallresponse
+  Description: >-
+    The overall response assessment (Raw_OverallResponse) at a response
+    visit: CR 5%, PR 25%, SD 45%, PD 20%, NE 5%. Progression is final: once
+    an earlier response visit of the participant was PD, every later one is
+    PD too. The earlier visits are found by their event ids (the
+    participant's id, then /visit: and the visit_n of visit_plan), with the
+    rule visit_schedule uses to keep a visit.
+  Reads: [ev, visit_forms, visit_plan]
+  Appends: [raw_overallresponse]
+  Calls: []
+table:
+  name: raw_overallresponse
+  gsm: Raw_OverallResponse
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: foldername, type: VARCHAR, gsm: response_folder}
+    - {name: ovrlresp, type: VARCHAR}
+    - {name: rs_dt, type: DATE}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_overallresponse BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          ev.visnam AS foldername,
+          CASE WHEN EXISTS (
+                 SELECT 1 FROM visit_plan p
+                 JOIN visit_forms f ON f.form_visit = p.visnam AND f.form = 'RS'
+                 WHERE p.visit_n < ev.visit_n
+                   AND ev.first_dose_dt + p.visit_gaps * CAST(ev.visit_gap_days AS INTEGER)
+                       <= least(ev.end_dt, ev.study_end_dt)
+                   AND u(ev.parent_id || '/visit:' || CAST(p.visit_n AS VARCHAR), 'response') >= 0.75
+                   AND u(ev.parent_id || '/visit:' || CAST(p.visit_n AS VARCHAR), 'response') < 0.95)
+               THEN 'PD'
+               WHEN u(ev.event_id, 'response') < 0.05 THEN 'CR'
+               WHEN u(ev.event_id, 'response') < 0.30 THEN 'PR'
+               WHEN u(ev.event_id, 'response') < 0.75 THEN 'SD'
+               WHEN u(ev.event_id, 'response') < 0.95 THEN 'PD'
+               ELSE 'NE' END AS ovrlresp,
+          ev.event_dt AS rs_dt,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

@@ -1,0 +1,24 @@
+meta:
+  Type: reference
+  ID: ie_criteria
+  Description: >-
+    The inclusion and exclusion criteria assessed at screening; every
+    screened participant is assessed on every row.
+table:
+  name: ie_criteria
+  columns:
+    - {name: crit_n, type: INTEGER}
+    - {name: ietestcd, type: VARCHAR}
+    - {name: ietest, type: VARCHAR}
+    - {name: iecat, type: VARCHAR}
+rows:
+  - [1, INCL01, Age 18 to 55 years at screening, Inclusion]
+  - [2, INCL02, Signed informed consent before any study procedure, Inclusion]
+  - [3, INCL03, Confirmed diagnosis of the condition under study, Inclusion]
+  - [4, INCL04, Adequate organ function at screening, Inclusion]
+  - [5, INCL05, Agrees to use effective contraception, Inclusion]
+  - [6, EXCL01, Prior treatment with a drug of the same class, Exclusion]
+  - [7, EXCL02, Another interventional study within the last 30 days, Exclusion]
+  - [8, EXCL03, Active uncontrolled infection, Exclusion]
+  - [9, EXCL04, Pregnant or breastfeeding, Exclusion]
+  - [10, EXCL05, Known allergy to the study drug or its ingredients, Exclusion]

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>datasim design</title>
+<meta name="description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="design.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="datasim">
+<meta property="og:title" content="datasim design">
+<meta property="og:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta property="og:url" content="https://jwildfire.github.io/datasim/design/">
+<meta property="og:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="datasim: clinical trial raw data from composable YAML and SQL workflows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="datasim design">
+<meta name="twitter:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta name="twitter:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="inner">
+<a class="brand" href="../"><img src="../assets/favicon.svg" alt="" width="24" height="24">datasim</a>
+<nav class="site-nav" aria-label="Main">
+<ul>
+<li><a href="../">Home</a></li>
+<li><a href="../demo/">Demo</a></li>
+<li><a href="../design/" aria-current="page">Design</a></li>
+</ul>
+</nav>
+</div>
+</header>
+<main id="main" class="wide">
+<h1>Design</h1>
+<p class="lede">How datasim builds a simulated study, and a map of every workflow that does it.</p>
+
+<nav class="toc" aria-label="On this page">
+<ul>
+<li><a href="#idea">The idea</a></li>
+<li><a href="#levels">Levels</a></li>
+<li><a href="#steps">Two kinds of step</a></li>
+<li><a href="#events">Events and their ids</a></li>
+<li><a href="#timeline">One timeline, many snapshots</a></li>
+<li><a href="#draws">Seeded draws</a></li>
+<li><a href="#compose">Adding a domain</a></li>
+<li><a href="#map">Workflow map</a></li>
+<li><a href="#tables">Tables</a></li>
+</ul>
+</nav>
+
+<section id="idea" class="prose">
+<h2>The idea</h2>
+<ul class="plain">
+<li><strong>A study is a tree of events.</strong> The study opens sites, a site screens participants, a participant enrolls, has adverse events, takes medications. Each of these is one event.</li>
+<li><strong>A workflow handles one kind of event.</strong> It is a YAML file. The engine runs it once over the table of all events of its kind, not once per row, so the work stays in SQL and stays fast.</li>
+<li><strong>A workflow does one of two things.</strong> It appends rows to a table, or it calls other workflows and hands them a table of child events. A call can make several children per parent (three adverse events for one participant) or none.</li>
+<li><strong>Children inherit.</strong> A child event carries every column of its parent, so a medication row can see its participant's end date and the study's parameters without a join.</li>
+<li><strong>Nothing else runs.</strong> There is no R or JavaScript code inside a workflow, only SQL. The same files run in R through the workr package and in the browser through DuckDB-Wasm.</li>
+</ul>
+<p class="status" id="design-counts">Loading the workflows...</p>
+</section>
+
+<section id="levels" class="prose">
+<h2>Levels</h2>
+<p>Every workflow sits at one level. The level is the folder its file lives in.</p>
+<dl class="levels">
+<dt><span class="lvl lvl-study">study</span></dt><dd>The root. One workflow, one event. It declares the run parameters (number of sites, participants, rates) and opens the sites.</dd>
+<dt><span class="lvl lvl-site">site</span></dt><dd>One event per site. Writes the site record and screens the participants who come to it.</dd>
+<dt><span class="lvl lvl-participant">participant</span></dt><dd>One event per screened participant. Decides the participant's dates and fate once, and calls the domains that belong to a participant.</dd>
+<dt><span class="lvl lvl-event">event</span></dt><dd>Things that happen to a participant: enrollment, an adverse event, a form being entered. Event workflows may call each other.</dd>
+<dt><span class="lvl lvl-leaf">leaf</span></dt><dd>One output table each. A leaf appends rows to its own table and calls nothing. No other workflow writes to that table.</dd>
+<dt><span class="lvl lvl-snapshot">snapshot</span></dt><dd>Run after the study, for a chosen date. They shape the tables as they would have looked on that day.</dd>
+<dt><span class="lvl lvl-reference">reference</span></dt><dd>Plain lookup rows (adverse event terms, countries). Not workflows: they are loaded before the run and read by draws.</dd>
+</dl>
+</section>
+
+<section id="steps" class="prose">
+<h2>Two kinds of step</h2>
+<p>A workflow is a list of steps run in order. There are only two kinds.</p>
+<h3>Sql</h3>
+<ul class="plain">
+<li>One or more DuckDB statements. The events arrive as the table <code>ev</code>.</li>
+<li>A leaf uses one to append its rows: <code>INSERT INTO</code> its table, <code>SELECT ... FROM ev</code>.</li>
+<li>An optional <code>when</code> turns the step off for a run (for example when a rate is zero).</li>
+</ul>
+<div id="example-sql" class="example"></div>
+<h3>Call</h3>
+<ul class="plain">
+<li>Builds a new table of events from the current one and runs another workflow over it, to the end, before the next step.</li>
+<li><code>as</code> makes the rows new events of that type, each with its own id. Without it the callee runs over the same events.</li>
+<li><code>repeat</code> gives the number of children per parent, <code>where</code> keeps some of them, <code>with</code> sets or replaces columns, <code>from</code> joins a table so there is one child per row of it, <code>key</code> names each child.</li>
+<li>If no rows are left, the callee does not run. That is how a branch ends.</li>
+</ul>
+<div id="example-call" class="example"></div>
+</section>
+
+<section id="events" class="prose">
+<h2>Events and their ids</h2>
+<ul class="plain">
+<li>Every event has an id built from its parent's id, the event type and a key: <code>&lt;parent&gt;/&lt;type&gt;:&lt;key&gt;</code>. The key is the repeat number unless the Call names one.</li>
+<li>So the id spells out where the event came from, all the way up to the study.</li>
+<li>Every new event also gets a row in <code>event_log</code>: its id, its parent, its type, the workflow that handles it and its date. The log is the whole tree, in one table.</li>
+<li>Every output row carries the <code>event_id</code> of the event that wrote it.</li>
+</ul>
+<p>The shape of the ids the current workflows make, following one branch from the root down. The numbers stand in for the ones a run gives, so this exact id need not be in any one run:</p>
+<pre class="example-id"><code id="example-id">...</code></pre>
+</section>
+
+<section id="timeline" class="prose">
+<h2>One timeline, many snapshots</h2>
+<ul class="plain">
+<li>A run simulates the whole study, start to finish, once.</li>
+<li>Each row records <code>entered_dt</code>: the day the row reached the database, which comes on or after the day the thing happened. The gap is drawn per event and depends on the site.</li>
+<li>A snapshot for a date is the rows entered on or before that date. Nothing is re-simulated, so a later snapshot has every row of an earlier one; the columns that depend on the date, such as ongoing flags, end dates and query status, are worked out again for each date.</li>
+<li>A few columns depend on the date itself (an adverse event is ongoing until it ends). The snapshot workflows recompute those for the chosen date.</li>
+</ul>
+</section>
+
+<section id="draws" class="prose">
+<h2>Seeded draws</h2>
+<ul class="plain">
+<li>Workflows never call a random number generator. Every random value comes from a draw macro: <code>u(id, name)</code> gives a number in [0, 1), and <code>u_int</code>, <code>u_norm</code> and <code>u_date</code> build on it.</li>
+<li>A draw is a fixed function of the run's seed, an id (usually the event id) and the draw's name, such as <code>'grade'</code>.</li>
+<li>So the value does not depend on row order, thread count or engine. The same seed gives the same study in R and in the browser.</li>
+<li>Changing one workflow changes only the draws it makes. Adding a domain leaves every existing table as it was.</li>
+</ul>
+</section>
+
+<section id="compose" class="prose">
+<h2>Adding a domain</h2>
+<ol class="plain">
+<li>Write a leaf for the new table: its columns and one <code>INSERT</code>.</li>
+<li>If the domain has its own events (visits, lab draws), write an event workflow that makes them with a Call.</li>
+<li>Add one Call step to the parent that owns the domain, for example the participant record.</li>
+<li>If a column depends on the snapshot date, add a snapshot workflow and one Call to it.</li>
+</ol>
+<p>The engine checks that what each file says it reads, appends and calls matches its steps, so the map below is always the graph that runs. The files are in <a id="wf-files" href="https://github.com/jwildfire/datasim/tree/main/inst/workflows">inst/workflows</a>, with a guide for authors.</p>
+</section>
+
+<section id="map">
+<h2>Workflow map</h2>
+<p>Each box is a workflow, in a column for its level. A line is a Call: solid when it makes new events, dashed when the callee runs over the same events. Choose a workflow to light up the path from the root to it and everything it calls.</p>
+<div id="design-app" class="mount" aria-live="polite"></div>
+<noscript><p>The map and the details need JavaScript.</p></noscript>
+</section>
+
+<section id="tables">
+<h2>Tables</h2>
+<p>Each output table, the leaf that appends it and the chain of Calls that leads to it from the root. Where a Call makes new events, the arrow names their type. Then the reference tables the workflows read.</p>
+<div id="tables-app" class="mount"></div>
+</section>
+</main>
+<script type="module" src="design.js"></script>
+<footer class="site-footer">
+<div class="inner">datasim v0.1. All data shown is simulated. <a href="https://github.com/jwildfire/datasim">Source on GitHub</a>.</div>
+</footer>
+</body>
+</html>

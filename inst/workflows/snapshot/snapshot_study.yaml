@@ -1,0 +1,24 @@
+meta:
+  Type: snapshot
+  ID: snapshot_study
+  Description: >-
+    Raw_STUDY on as_of: the actual first participant date is the first
+    enrollment in the snapshot, and the study is Active up to database lock
+    and Closed after it.
+  Reads: [ev, out_raw_subj, raw_study]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_study]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_study AS
+        SELECT t.* REPLACE (
+          CASE WHEN t.db_lock_dt < ev.as_of THEN 'Closed' ELSE 'Active' END AS status,
+          (SELECT min(s.firstparticipantdate) FROM out_raw_subj s) AS act_fpfv
+        )
+        FROM raw_study t
+        CROSS JOIN ev
+        WHERE t.entered_dt <= ev.as_of

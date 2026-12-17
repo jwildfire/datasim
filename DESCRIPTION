@@ -1,0 +1,35 @@
+Package: datasim
+Type: Package
+Title: Simulate Clinical Trial Raw Data with Composable YAML Workflows and SQL
+Version: 0.1.0
+Authors@R:
+    person("datasim authors", role = c("aut", "cre"),
+           email = "noreply@users.noreply.github.com")
+Description: Simulates the raw data of a clinical trial along a single
+    calendar. Each row is produced by an event, such as a site activation,
+    a participant or an adverse event, and carries both its event date
+    and the date it reached the database.
+    The simulation is a set of small YAML workflows run by 'workr'; each
+    step is SQL executed in 'DuckDB', and every random draw is a pure
+    function of a seed, an event id and a draw name, so results do not
+    depend on row order or thread count. Snapshots at any date are views
+    of the one simulated study, returned with the raw column names used
+    by the 'gsm' family of packages. All data is simulated.
+License: Apache License (== 2.0)
+Encoding: UTF-8
+Language: en-US
+Depends:
+    R (>= 4.1.0)
+Imports:
+    DBI,
+    duckdb,
+    jsonlite,
+    workr,
+    yaml
+Suggests:
+    testthat (>= 3.0.0)
+Remotes:
+    Gilead-Public/workr@v1.1.1
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1

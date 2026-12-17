@@ -1,0 +1,43 @@
+meta:
+  Type: event
+  ID: data_entry
+  Description: >-
+    One form entered into the database. The event date is the entry date;
+    activity_dt is the date of what the form records. Writes the entry
+    record, one data change record per field of the form, and, with chance
+    query_rate, a data query raised 1 to 14 days after entry (by the study
+    end).
+  Reads: [ev, form_fields]
+  Appends: []
+  Calls: [raw_dataent, raw_datachg, data_query]
+steps:
+  - name: datasim::Call
+    output: entry_record
+    params:
+      workflow: raw_dataent
+  - name: datasim::Call
+    output: change_records
+    params:
+      workflow: raw_datachg
+      as: datachg
+      from: form_fields f
+      key: f.field
+      where: >-
+        ev.field_form = ev.form
+        OR (ev.field_form = '*' AND ev.form NOT IN (SELECT g.field_form FROM form_fields g))
+      with:
+        event_dt: ev.event_dt
+  - name: datasim::Call
+    output: first_query
+    params:
+      workflow: data_query
+      as: query
+      key: "1"
+      where: >-
+        u(ev.event_id, 'raised') < ev.query_rate
+        AND ev.event_dt + u_int(ev.event_id, 'raise_days', 1, 14) <= ev.study_end_dt
+      with:
+        query_n: "1"
+        event_dt: ev.event_dt + u_int(ev.event_id, 'raise_days', 1, 14)
+        answer_days: "u_int(ev.event_id, 'answer_days', 1, 21)"
+        close_days: "u_int(ev.event_id, 'close_days', 0, 10)"

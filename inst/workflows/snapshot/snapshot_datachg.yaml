@@ -1,0 +1,23 @@
+meta:
+  Type: snapshot
+  ID: snapshot_datachg
+  Description: >-
+    Raw_DATACHG on as_of: n_changes counts the changes made by as_of, one
+    every chg_gap days after entry.
+  Reads: [ev, raw_datachg]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_datachg]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_datachg AS
+        SELECT c.* REPLACE (
+          CAST(least(c.n_changes,
+                     floor(CAST(ev.as_of - c.entered_dt AS DOUBLE) / c.chg_gap)) AS INTEGER) AS n_changes
+        )
+        FROM raw_datachg c
+        CROSS JOIN ev
+        WHERE c.entered_dt <= ev.as_of

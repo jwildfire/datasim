@@ -1,0 +1,35 @@
+meta:
+  Type: leaf
+  ID: rec
+  Description: >-
+    Records each event it runs over; a second statement, run only when
+    prob > 0.4, records it again with the note 'when'.
+  Reads: [ev]
+  Appends: [rec]
+  Calls: []
+table:
+  name: rec
+  columns:
+    - {name: parent, type: VARCHAR}
+    - {name: etype, type: VARCHAR}
+    - {name: rep, type: INTEGER}
+    - {name: note, type: VARCHAR}
+    - {name: draw, type: DOUBLE}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO rec BY NAME
+        SELECT ev.parent_id AS parent, ev.event_type AS etype, ev.rep, ev.note,
+               u(ev.event_id, 'draw') AS draw, ev.event_id, ev.event_dt AS entered_dt
+        FROM ev
+  - name: datasim::Sql
+    output: when_rows
+    params:
+      when: prob > 0.4
+      sql: |
+        INSERT INTO rec BY NAME
+        SELECT ev.parent_id AS parent, ev.event_type AS etype, ev.rep, 'when' AS note,
+               u(ev.event_id, 'draw') AS draw, ev.event_id, ev.event_dt AS entered_dt
+        FROM ev

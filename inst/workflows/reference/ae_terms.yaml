@@ -1,0 +1,31 @@
+meta:
+  Type: reference
+  ID: ae_terms
+  Description: >-
+    Adverse event terms, their body systems and two medications that treat
+    each. Terms 1 to 10 are drawn for adverse events on study; the terms with
+    a fatal_n are drawn only for the fatal adverse event of a death caused by
+    one, which has no medication.
+table:
+  name: ae_terms
+  columns:
+    - {name: term_n, type: INTEGER}
+    - {name: term, type: VARCHAR}
+    - {name: soc, type: VARCHAR}
+    - {name: cm1, type: VARCHAR}
+    - {name: cm2, type: VARCHAR}
+    - {name: fatal_n, type: INTEGER}
+rows:
+  - [1, Headache, Nervous system disorders, ACETAMINOPHEN, IBUPROFEN, ~]
+  - [2, Nausea, Gastrointestinal disorders, ONDANSETRON, METOCLOPRAMIDE, ~]
+  - [3, Fatigue, General disorders and administration site conditions, DEXAMETHASONE, METHYLPHENIDATE, ~]
+  - [4, Diarrhea, Gastrointestinal disorders, LOPERAMIDE, DIPHENOXYLATE/ATROPINE, ~]
+  - [5, Rash, Skin and subcutaneous tissue disorders, HYDROCORTISONE, DIPHENHYDRAMINE, ~]
+  - [6, Cough, "Respiratory, thoracic and mediastinal disorders", DEXTROMETHORPHAN, BENZONATATE, ~]
+  - [7, Arthralgia, Musculoskeletal and connective tissue disorders, IBUPROFEN, ACETAMINOPHEN, ~]
+  - [8, Dizziness, Nervous system disorders, MECLIZINE, MECLIZINE, ~]
+  - [9, Pyrexia, General disorders and administration site conditions, ACETAMINOPHEN, IBUPROFEN, ~]
+  - [10, Insomnia, Psychiatric disorders, ZOLPIDEM, MELATONIN, ~]
+  - [11, Sepsis, Infections and infestations, ~, ~, 1]
+  - [12, Pneumonia, Infections and infestations, ~, ~, 2]
+  - [13, Febrile neutropenia, Blood and lymphatic system disorders, ~, ~, 3]

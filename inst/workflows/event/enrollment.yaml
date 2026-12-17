@@ -1,0 +1,27 @@
+meta:
+  Type: event
+  ID: enrollment
+  Description: >-
+    The enrollment decision for one participant, on the day screening ends:
+    enrolled or a screen failure. Both are recorded; an enrolled
+    participant is also randomized that day, and the randomization is
+    entered no earlier than the enrollment record.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_enroll, raw_randomization]
+steps:
+  - name: datasim::Call
+    output: enroll_record
+    params:
+      workflow: raw_enroll
+  - name: datasim::Call
+    output: randomization_record
+    params:
+      workflow: raw_randomization
+      as: randomization
+      where: ev.enrolled
+      with:
+        event_dt: ev.event_dt
+        enroll_entered_dt: ev.event_dt + ev.entry_lag
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)

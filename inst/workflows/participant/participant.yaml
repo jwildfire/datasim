@@ -1,0 +1,41 @@
+meta:
+  Type: participant
+  ID: participant
+  Description: >-
+    One screened participant. The draws were made when the participant was
+    created; this step turns them into the participant's dates and fate,
+    which everything below conforms to. Screening ends by the end of
+    enrollment and the first dose comes by the end of the study, so a short
+    study never enrolls or doses a participant after it ends. A nonstarter
+    leaves end_day days after enrollment; anyone else enrolled leaves
+    end_day days after the first dose. A participant whose planned end
+    falls after the study end is 'ongoing': still on study on the study's
+    last day, which becomes the last day on study.
+  Reads: [ev]
+  Appends: []
+  Calls: [participant_record]
+steps:
+  - name: datasim::Call
+    output: record
+    params:
+      workflow: participant_record
+      with:
+        screen_dt: ev.event_dt
+        enroll_lag: "CAST(least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag) - ev.event_dt AS INTEGER)"
+        enroll_dt: "CASE WHEN ev.enrolled THEN least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag) END"
+        first_dose_dt: >-
+          CASE WHEN ev.enrolled AND NOT ev.nonstarter
+               THEN least(ev.study_end_dt,
+                          least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag) + ev.dose_lag) END
+        end_dt: >-
+          CASE WHEN ev.enrolled
+               THEN least(ev.study_end_dt,
+                          least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag)
+                            + CASE WHEN ev.nonstarter THEN 0 ELSE ev.dose_lag END + ev.end_day)
+               ELSE least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag) END
+        end_reason: >-
+          CASE WHEN NOT ev.enrolled THEN 'screen failure'
+               WHEN least(ev.enroll_end_dt, ev.event_dt + ev.enroll_lag)
+                      + CASE WHEN ev.nonstarter THEN 0 ELSE ev.dose_lag END + ev.end_day
+                    > ev.study_end_dt THEN 'ongoing'
+               ELSE ev.fate END

@@ -1,0 +1,27 @@
+meta:
+  Type: event
+  ID: adverse_events
+  Description: >-
+    Adverse events of one enrolled participant. Time on study, from first
+    dose (or enrollment for a participant never dosed) to the participant's
+    end, is cut into 10-day slots; each slot has an adverse event with chance
+    ae_rate / 3, so ae_rate is the expected number per 30 days. The term is
+    one of the ae_terms that are not kept for fatal events.
+  Reads: [ae_terms, ev]
+  Appends: []
+  Calls: [adverse_event]
+steps:
+  - name: datasim::Call
+    output: adverse_event_list
+    params:
+      workflow: adverse_event
+      as: ae
+      repeat: "CAST(floor((ev.end_dt - coalesce(ev.first_dose_dt, ev.enroll_dt)) / 10) AS INTEGER)"
+      where: "u(ev.event_id, 'occurs') < ev.ae_rate / 3.0"
+      with:
+        event_dt: >-
+          coalesce(ev.first_dose_dt, ev.enroll_dt) + (ev.rep - 1) * 10
+            + u_int(ev.event_id, 'onset_day', 0, 9)
+        ae_term_n: "u_int(ev.event_id, 'term', 1, (SELECT count(*) FROM ae_terms t WHERE t.fatal_n IS NULL))"
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)

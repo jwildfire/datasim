@@ -1,0 +1,41 @@
+meta:
+  Type: event
+  ID: visit_schedule
+  Description: >-
+    The visits of one screened participant, from visit_plan: the Screening
+    visit on the screening date for everyone screened, then, for a dosed
+    participant only, VISIT 1 on the day of first dose and later visits a
+    whole number of visit_gap_days after first dose, each moved up to 3 days
+    (at most a tenth of the gap) either way. Only visits planned by the
+    participant's last day (and by the study end) take place, and none is
+    dated later than that day. A participant who leaves early, other than by
+    death, before the End of Treatment visit has it on the last day instead.
+  Reads: [ev, visit_plan]
+  Appends: []
+  Calls: [visit]
+steps:
+  - name: datasim::Call
+    output: visits
+    params:
+      workflow: visit
+      as: visit
+      from: visit_plan v
+      key: v.visit_n
+      where: >-
+        ev.visit_gaps IS NULL
+        OR (ev.first_dose_dt IS NOT NULL
+            AND (ev.first_dose_dt + ev.visit_gaps * CAST(ev.visit_gap_days AS INTEGER)
+                   <= least(ev.end_dt, ev.study_end_dt)
+                 OR (ev.visnam = 'End of Treatment' AND ev.end_reason = 'dropout')))
+      with:
+        event_dt: >-
+          CASE WHEN ev.visit_gaps IS NULL THEN ev.screen_dt
+               WHEN ev.visit_gaps = 0 THEN ev.first_dose_dt
+               WHEN ev.first_dose_dt + ev.visit_gaps * CAST(ev.visit_gap_days AS INTEGER)
+                    > least(ev.end_dt, ev.study_end_dt) THEN ev.end_dt
+               ELSE least(ev.end_dt, ev.study_end_dt,
+                          ev.first_dose_dt + ev.visit_gaps * CAST(ev.visit_gap_days AS INTEGER)
+                            + u_int(ev.event_id, 'visit_window',
+                                    -CAST(least(3, floor(ev.visit_gap_days / 10)) AS INTEGER),
+                                    CAST(least(3, floor(ev.visit_gap_days / 10)) AS INTEGER)))
+          END

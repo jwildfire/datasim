@@ -1,0 +1,23 @@
+meta:
+  Type: snapshot
+  ID: snapshot_site
+  Description: >-
+    Raw_SITE on as_of: a site is Active up to the study end and Closed after
+    it.
+  Reads: [ev, raw_site]
+  Appends: []
+  Calls: []
+  Creates: [out_raw_site]
+steps:
+  - name: datasim::Sql
+    output: view
+    params:
+      sql: |
+        CREATE OR REPLACE TEMP VIEW out_raw_site AS
+        SELECT t.* REPLACE (
+          CASE WHEN CAST(ev.start_dt + to_months(ev.months) AS DATE) - 1 < ev.as_of
+               THEN 'Closed' ELSE 'Active' END AS site_status
+        )
+        FROM raw_site t
+        CROSS JOIN ev
+        WHERE t.entered_dt <= ev.as_of

@@ -1,0 +1,39 @@
+meta:
+  Type: event
+  ID: adverse_event
+  Description: >-
+    One adverse event: its record, the concomitant medications that treat it
+    (with chance conmed_prob, one to three, each its own event, started up to
+    3 days after onset and no later than the participant's last day) and its
+    data entry record.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_ae, raw_conmeds, data_entry]
+steps:
+  - name: datasim::Call
+    output: ae_record
+    params:
+      workflow: raw_ae
+  - name: datasim::Call
+    output: conmed_records
+    params:
+      workflow: raw_conmeds
+      as: conmed
+      repeat: "u_int(ev.event_id, 'n_conmed', 1, 3)"
+      where: "u(ev.parent_id, 'conmed') < ev.conmed_prob"
+      with:
+        ae_entered_dt: ev.event_dt + ev.entry_lag
+        event_dt: "least(ev.end_dt, ev.event_dt + u_int(ev.event_id, 'start_day', 0, 3))"
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+  - name: datasim::Call
+    output: ae_entry
+    params:
+      workflow: data_entry
+      as: entry
+      key: "'AE'"
+      with:
+        form: "'AE'"
+        visnam: "'Adverse Events'"
+        activity_dt: ev.event_dt
+        event_dt: ev.event_dt + ev.entry_lag

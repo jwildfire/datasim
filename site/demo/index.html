@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-EOZGLqmvCtk44zwQO66XdSuLrr2xi05Y16sPPrQVRO4='; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>datasim demo</title>
+<meta name="description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="demo.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="datasim">
+<meta property="og:title" content="datasim demo">
+<meta property="og:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta property="og:url" content="https://jwildfire.github.io/datasim/demo/">
+<meta property="og:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="datasim: clinical trial raw data from composable YAML and SQL workflows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="datasim demo">
+<meta name="twitter:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta name="twitter:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="inner">
+<a class="brand" href="../"><img src="../assets/favicon.svg" alt="" width="24" height="24">datasim</a>
+<nav class="site-nav" aria-label="Main">
+<ul>
+<li><a href="../">Home</a></li>
+<li><a href="../demo/" aria-current="page">Demo</a></li>
+<li><a href="../design/">Design</a></li>
+</ul>
+</nav>
+</div>
+</header>
+<main id="main" class="wide">
+<h1>Demo</h1>
+<p class="lede">Build a simulated study in your browser and see where every row came from.</p>
+<p>Choose a few settings and press Run. The page runs the same workflow files and SQL as the R package, in a database engine (DuckDB) that runs inside this page. Nothing you type leaves your browser: the engine and the workflows load from this site, and the study is made and kept on your device.</p>
+
+<section class="demo-panel" aria-labelledby="settings-h">
+<h2 id="settings-h">Settings</h2>
+<div class="demo-controls">
+<div class="field"><label for="p-n_participants">Participants screened</label><input id="p-n_participants" type="number" inputmode="numeric" min="1" max="500" step="1" value="100"><span class="hint">1 to 500</span></div>
+<div class="field"><label for="p-n_sites">Sites</label><input id="p-n_sites" type="number" inputmode="numeric" min="1" max="50" step="1" value="10"><span class="hint">1 to 50</span></div>
+<div class="field"><label for="p-ae_rate">Adverse event rate</label><input id="p-ae_rate" type="number" inputmode="decimal" min="0" max="3" step="0.1" value="0.5"><span class="hint">per participant per 30 days, 0 to 3</span></div>
+<div class="field"><label for="p-screen_fail_rate">Screen failure rate</label><input id="p-screen_fail_rate" type="number" inputmode="decimal" min="0" max="0.95" step="0.05" value="0.25"><span class="hint">share of those screened, 0 to 0.95</span></div>
+<div class="field"><label for="seed">Seed</label><input id="seed" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="1"><span class="hint">same seed, same study</span></div>
+</div>
+<div class="demo-actions">
+<button id="run" class="button primary" type="button">Run</button>
+<p id="status" class="status" role="status" aria-live="polite">Press Run to build a study. The first run loads the database engine from this site (about 35 MB).</p>
+</div>
+<div id="notice" class="notice" role="alert" hidden></div>
+</section>
+
+<section id="asof-panel" class="demo-panel" aria-labelledby="asof-h" hidden>
+<h2 id="asof-h">The database on a date</h2>
+<p class="small">Rows reach the database some days after what they record. Move the date to see the database as it stood that day; nothing is simulated again.</p>
+<div class="asof-row">
+<label for="asof">As of <output id="asof-out" for="asof"></output></label>
+<input id="asof" type="range" min="0" max="0" step="1" value="0">
+</div>
+<p id="asof-range" class="small"></p>
+<ul id="counts" class="counts"></ul>
+</section>
+
+<section class="demo-panel" aria-labelledby="tables-h">
+<h2 id="tables-h">Tables</h2>
+<p id="tables-note" class="small">The raw tables, one per domain, and the event log appear here after a run. Every row ends with the event that made it (event_id) and the day it was entered (entered_dt).</p>
+<div id="viewer"></div>
+</section>
+
+<section id="trace-panel" class="demo-panel" aria-labelledby="trace-h" hidden>
+<h2 id="trace-h">Where a row came from</h2>
+<p class="small">Pick a table and a row number (rows in the order shown under the table's name: by event id), or type an event id, or click a cell in the viewer. The chain runs from the study down to the event that wrote the row, and ends with the workflow file and SQL that appended it.</p>
+<div class="demo-controls">
+<div class="field"><label for="trace-table">Table</label><select id="trace-table"></select></div>
+<div class="field"><label for="trace-row">Row number</label><input id="trace-row" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
+<div class="field wide-field"><label for="trace-id">Or an event id</label><input id="trace-id" type="text" spellcheck="false" autocomplete="off" placeholder="study/site:1/participant:14/ae:1"></div>
+</div>
+<div class="demo-actions"><button id="trace-go" class="button" type="button">Trace</button></div>
+<div id="trace-out" aria-live="polite"></div>
+</section>
+<noscript><p>This page needs JavaScript.</p></noscript>
+</main>
+<script src="../vendor/study-builder/study.viewer.js"></script>
+<script type="module" src="demo.js"></script>
+<footer class="site-footer">
+<div class="inner">datasim v0.1. All data shown is simulated. <a href="https://github.com/jwildfire/datasim">Source on GitHub</a>.</div>
+</footer>
+</body>
+</html>

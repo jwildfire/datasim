@@ -1,0 +1,39 @@
+meta:
+  Type: leaf
+  ID: raw_randomization
+  Description: >-
+    The randomization record (Raw_Randomization) of one enrolled participant,
+    dated the day of enrollment and entered no earlier than the enrollment
+    record (enroll_entered_dt). The arm is one of two, each with chance one
+    half.
+  Reads: [ev]
+  Appends: [raw_randomization]
+  Calls: []
+table:
+  name: raw_randomization
+  gsm: Raw_Randomization
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: invid, type: VARCHAR}
+    - {name: country, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: rgmn_dt, type: DATE}
+    - {name: status, type: VARCHAR}
+    - {name: arm, type: VARCHAR, description: Treatment arm, Arm A or Arm B.}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_randomization BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.invid,
+          ev.country,
+          ev.subjid,
+          ev.event_dt AS rgmn_dt,
+          'Randomized' AS status,
+          CASE WHEN u(ev.event_id, 'arm') < 0.5 THEN 'Arm A' ELSE 'Arm B' END AS arm,
+          ev.event_id,
+          greatest(ev.enroll_entered_dt, ev.event_dt + ev.entry_lag) AS entered_dt
+        FROM ev

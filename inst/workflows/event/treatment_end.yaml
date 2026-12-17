@@ -1,0 +1,16 @@
+meta:
+  Type: event
+  ID: treatment_end
+  Description: >-
+    The end of study treatment of one dosed participant: on the End of
+    Treatment visit when treatment ran its planned course, otherwise on the
+    participant's last day on study. The reason (end_detail) was set by the
+    caller.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_sdrgcomp]
+steps:
+  - name: datasim::Call
+    output: treatment_end_record
+    params:
+      workflow: raw_sdrgcomp

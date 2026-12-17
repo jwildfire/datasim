@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>datasim: simulated clinical trial raw data</title>
+<meta name="description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="datasim">
+<meta property="og:title" content="datasim: simulated clinical trial raw data">
+<meta property="og:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta property="og:url" content="https://jwildfire.github.io/datasim/">
+<meta property="og:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="datasim: clinical trial raw data from composable YAML and SQL workflows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="datasim: simulated clinical trial raw data">
+<meta name="twitter:description" content="Clinical trial raw data from composable YAML workflows with SQL steps. Runs in R and in the browser. All data is simulated.">
+<meta name="twitter:image" content="https://jwildfire.github.io/datasim/assets/share.png">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+<div class="inner">
+<a class="brand" href="./"><img src="assets/favicon.svg" alt="" width="24" height="24">datasim</a>
+<nav class="site-nav" aria-label="Main">
+<ul>
+<li><a href="./" aria-current="page">Home</a></li>
+<li><a href="demo/">Demo</a></li>
+<li><a href="design/">Design</a></li>
+</ul>
+</nav>
+</div>
+</header>
+<main id="main">
+<h1>datasim <span class="badge">v0.1</span></h1>
+<p class="lede">Simulate clinical trial raw data from workflow files you can read, change and re-run.</p>
+<div class="actions">
+<a class="button primary" href="demo/">Try the demo</a>
+<a class="button" href="design/">Read the design</a>
+<a class="button" href="https://github.com/jwildfire/datasim">GitHub repository</a>
+</div>
+
+<h2>What it is</h2>
+<p>datasim builds 23 raw data tables of a simulated trial, such as subjects, visits, adverse events, labs, deviations, queries and study completion. No real study, site or person is involved. Every value is made up by the workflows.</p>
+
+<h2>How it works</h2>
+<ul class="plain">
+<li><strong>Every row comes from an event.</strong> A participant enrolls, has a visit, reports an adverse event. Each of those is an event, and each leaves rows behind.</li>
+<li><strong>Workflows are YAML files with SQL steps.</strong> A step is a SQL statement. Nothing is hidden in code you cannot read.</li>
+<li><strong>Two kinds of workflow.</strong> A leaf workflow appends rows to one table. An event workflow calls leaf workflows and other event workflows, and passes shared values down to them.</li>
+<li><strong>One timeline.</strong> All rows land on a single timeline. A snapshot is a view of that timeline by entry date, so you can see the data as it stood on any day.</li>
+<li><strong>Same files, two places.</strong> In R, the workr package drives DuckDB. In the browser, DuckDB-Wasm runs the same SQL.</li>
+<li><strong>Repeatable.</strong> Randomness is seeded and deterministic. The same seed gives the same data.</li>
+</ul>
+
+<h2>Try it in R</h2>
+<pre><code>pak::pak("jwildfire/datasim")
+library(datasim)
+run  &lt;- ds_run(seed = 1)
+snap &lt;- ds_snapshot(run, as.Date("2024-12-31"))</code></pre>
+
+<h2>Status</h2>
+<p>This is v0.1: the workflow format, the R engine and a browser demo, with the workflows run by a JavaScript engine on DuckDB-Wasm. A TypeScript engine is planned for v0.2.</p>
+<p>See the <a href="demo/">Demo</a> to run workflows in your browser, the <a href="design/">Design</a> page for how the pieces fit together, and the <a href="https://github.com/jwildfire/datasim">GitHub repository</a> for the source.</p>
+</main>
+<footer class="site-footer">
+<div class="inner">datasim v0.1. All data shown is simulated. <a href="https://github.com/jwildfire/datasim">Source on GitHub</a>.</div>
+</footer>
+</body>
+</html>

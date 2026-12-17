@@ -1,0 +1,29 @@
+meta:
+  Type: leaf
+  ID: raw_baseline
+  Description: >-
+    The baseline scan of one screened participant (Raw_Baseline), dated the
+    event day.
+  Reads: [ev]
+  Appends: [raw_baseline]
+  Calls: []
+table:
+  name: raw_baseline
+  gsm: Raw_Baseline
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: scan_dt, type: DATE}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_baseline BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          ev.event_dt AS scan_dt,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

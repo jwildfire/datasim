@@ -1,0 +1,35 @@
+meta:
+  Type: leaf
+  ID: raw_dataent
+  Description: >-
+    The data entry record (Raw_DATAENT) of one form: the activity date, the
+    entry date and the days between them.
+  Reads: [ev]
+  Appends: [raw_dataent]
+  Calls: []
+table:
+  name: raw_dataent
+  gsm: Raw_DATAENT
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjectname, type: VARCHAR, gsm: subject_nsv}
+    - {name: visnam, type: VARCHAR}
+    - {name: form, type: VARCHAR}
+    - {name: visit_date, type: DATE}
+    - {name: data_entry_lag, type: INTEGER}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_dataent BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid || '-XXXX' AS subjectname,
+          ev.visnam,
+          ev.form,
+          ev.activity_dt AS visit_date,
+          CAST(ev.event_dt - ev.activity_dt AS INTEGER) AS data_entry_lag,
+          ev.event_id,
+          ev.event_dt AS entered_dt
+        FROM ev

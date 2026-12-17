@@ -1,0 +1,40 @@
+meta:
+  Type: snapshot
+  ID: snapshot
+  Description: >-
+    The tables as they stood on the date as_of. Before this runs, the engine
+    makes the view out_<table> of the rows entered on or before as_of for
+    every table; the workflows called here replace the views of tables with
+    columns that depend on the date. Later domains add a Call here.
+  Reads: [ev]
+  Appends: []
+  Calls: [snapshot_subj, snapshot_ae, snapshot_conmeds, snapshot_study, snapshot_site, snapshot_datachg, snapshot_query]
+steps:
+  - name: datasim::Call
+    output: subj_view
+    params:
+      workflow: snapshot_subj
+  - name: datasim::Call
+    output: ae_view
+    params:
+      workflow: snapshot_ae
+  - name: datasim::Call
+    output: conmeds_view
+    params:
+      workflow: snapshot_conmeds
+  - name: datasim::Call
+    output: study_view
+    params:
+      workflow: snapshot_study
+  - name: datasim::Call
+    output: site_view
+    params:
+      workflow: snapshot_site
+  - name: datasim::Call
+    output: datachg_view
+    params:
+      workflow: snapshot_datachg
+  - name: datasim::Call
+    output: query_view
+    params:
+      workflow: snapshot_query

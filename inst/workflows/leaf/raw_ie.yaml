@@ -1,0 +1,39 @@
+meta:
+  Type: leaf
+  ID: raw_ie
+  Description: >-
+    One inclusion or exclusion criterion of one screened participant
+    (Raw_IE). ieorres answers the criterion: Yes when an inclusion criterion
+    is met or an exclusion criterion applies, so a criterion not met is an
+    inclusion No or an exclusion Yes.
+  Reads: [ev]
+  Appends: [raw_ie]
+  Calls: []
+table:
+  name: raw_ie
+  gsm: Raw_IE
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjid, type: VARCHAR}
+    - {name: tiver, type: VARCHAR}
+    - {name: ietestcd, type: VARCHAR}
+    - {name: ietest, type: VARCHAR}
+    - {name: ieorres, type: VARCHAR}
+    - {name: iecat, type: VARCHAR}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_ie BY NAME
+        SELECT
+          ev.study_id AS studyid,
+          ev.subjid,
+          'A1' AS tiver,
+          ev.ietestcd,
+          ev.ietest,
+          CASE WHEN (ev.iecat = 'Inclusion') = ev.ie_met THEN 'Yes' ELSE 'No' END AS ieorres,
+          ev.iecat,
+          ev.event_id,
+          ev.event_dt + ev.entry_lag AS entered_dt
+        FROM ev

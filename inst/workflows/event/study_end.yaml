@@ -1,0 +1,36 @@
+meta:
+  Type: event
+  ID: study_end
+  Description: >-
+    The end of study of one enrolled participant, on the last day on study
+    (the study's last day for a participant still on study then): the
+    completion record, then a withdrawal of consent record when that is
+    the reason, or the death when the participant died.
+  Reads: [ev]
+  Appends: []
+  Calls: [raw_studcomp, raw_consents, death]
+steps:
+  - name: datasim::Call
+    output: study_end_record
+    params:
+      workflow: raw_studcomp
+  - name: datasim::Call
+    output: consent_withdrawal
+    params:
+      workflow: raw_consents
+      as: consent
+      where: "ev.end_detail = 'Withdrew Consent'"
+      with:
+        event_dt: ev.event_dt
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
+  - name: datasim::Call
+    output: death_event
+    params:
+      workflow: death
+      as: death
+      where: "ev.end_reason = 'death'"
+      with:
+        event_dt: ev.event_dt
+        entry_lag: >-
+          CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)

@@ -1,0 +1,34 @@
+meta:
+  Type: reference
+  ID: pd_terms
+  Description: >-
+    Protocol deviation terms and their categories. A deviation slot draws one
+    row with equal chance, so informed consent, missing data and study
+    procedures come out at a third each. Inclusion and exclusion criteria
+    deviations are not drawn here: they come only from a failed eligibility
+    criterion (see deviations).
+table:
+  name: pd_terms
+  columns:
+    - {name: term_n, type: INTEGER}
+    - {name: category, type: VARCHAR}
+    - {name: description, type: VARCHAR}
+rows:
+  - [1, Informed Consent, Consent signed after the first study procedure]
+  - [2, Informed Consent, Outdated consent form version used]
+  - [3, Informed Consent, Re-consent not obtained after a protocol amendment]
+  - [4, Informed Consent, Consent page missing the participant's initials]
+  - [5, Informed Consent, Consent obtained by staff not delegated for the task]
+  - [6, Informed Consent, Copy of the signed consent not given to the participant]
+  - [7, Missing Data, Visit assessment not performed]
+  - [8, Missing Data, Laboratory sample not collected]
+  - [9, Missing Data, Vital signs not recorded at the visit]
+  - [10, Missing Data, Questionnaire not completed]
+  - [11, Missing Data, Diary pages not returned]
+  - [12, Missing Data, Electrocardiogram not performed]
+  - [13, Study Procedures, Visit outside the protocol window]
+  - [14, Study Procedures, Dose not taken as instructed]
+  - [15, Study Procedures, Study drug stored outside its temperature range]
+  - [16, Study Procedures, Prohibited concomitant medication taken]
+  - [17, Study Procedures, Fasting requirement not met before a sample]
+  - [18, Study Procedures, Assessments done in the wrong order]

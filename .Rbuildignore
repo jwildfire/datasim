@@ -1,0 +1,10 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^LICENSE\.md$
+^site$
+^\.github$
+^hosts\.md$
+^node_modules$
+^tools$
+^.*\.tar\.gz$
+^.*\.Rcheck$

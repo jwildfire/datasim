@@ -1,0 +1,49 @@
+meta:
+  Type: leaf
+  ID: raw_query
+  Description: >-
+    One data query (Raw_QUERY), entered the day it is opened (by the study
+    end). It is answered answer_days later and closed close_days after that;
+    like an adverse event's end, these may fall after the study end. The
+    stored status and age are final; a snapshot works them out for its date.
+  Reads: [ev]
+  Appends: [raw_query]
+  Calls: []
+table:
+  name: raw_query
+  gsm: Raw_QUERY
+  columns:
+    - {name: studyid, type: VARCHAR}
+    - {name: subjectname, type: VARCHAR, gsm: subject_nsv}
+    - {name: visnam, type: VARCHAR}
+    - {name: form, type: VARCHAR}
+    - {name: query_seq, type: INTEGER, description: 1 for the first query on a form, 2 and 3 for re-queries.}
+    - {name: querystatus, type: VARCHAR, description: "Open, Answered or Closed on the snapshot date."}
+    - {name: queryage, type: INTEGER, description: Days from opening to closing, or to the snapshot date while not closed.}
+    - {name: created, type: DATE}
+    - {name: answered_dt, type: DATE, description: Blank in a snapshot dated before the answer.}
+    - {name: closed_dt, type: DATE, description: Blank in a snapshot dated before the close.}
+steps:
+  - name: datasim::Sql
+    output: rows
+    params:
+      sql: |
+        INSERT INTO raw_query BY NAME
+        SELECT
+          q.studyid, q.subjectname, q.visnam, q.form, q.query_seq,
+          'Closed' AS querystatus,
+          CAST(q.closed_dt - q.created AS INTEGER) AS queryage,
+          q.created, q.answered_dt, q.closed_dt, q.event_id, q.created AS entered_dt
+        FROM (
+          SELECT
+            ev.study_id AS studyid,
+            ev.subjid || '-XXXX' AS subjectname,
+            ev.visnam,
+            ev.form,
+            ev.query_n AS query_seq,
+            ev.event_dt AS created,
+            ev.event_dt + ev.answer_days AS answered_dt,
+            ev.event_dt + ev.answer_days + ev.close_days AS closed_dt,
+            ev.event_id
+          FROM ev
+        ) q
