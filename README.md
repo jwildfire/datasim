@@ -1,17 +1,18 @@
-# datasim
+# sim.data
 
-datasim simulates the raw data of a clinical trial. The simulation is a set of
+sim.data simulates the raw data of a clinical trial. The simulation is a set of
 composable YAML workflows whose steps are SQL, run by
 [workr](https://github.com/Gilead-Public/workr) with [DuckDB](https://duckdb.org)
 in R. The same workflow files also run in the browser, on DuckDB-Wasm, and every
 value is a pure function of a seed, so the same seed gives the same data in both.
 All data is simulated; no real study, site or person is involved.
+sim.data was released as datasim 0.1.0.
 
-Site: <https://jwildfire.github.io/datasim/>
+Site: <https://jwildfire.github.io/sim.data/>
 
-- [Home](https://jwildfire.github.io/datasim/): what datasim is.
-- [Demo](https://jwildfire.github.io/datasim/demo/): run a study in your browser and trace any row back to the step that made it.
-- [Design](https://jwildfire.github.io/datasim/design/): how the workflows fit together, with a map you can click.
+- [Home](https://jwildfire.github.io/sim.data/): what sim.data is.
+- [Demo](https://jwildfire.github.io/sim.data/demo/): run a study in your browser and trace any row back to the step that made it.
+- [Design](https://jwildfire.github.io/sim.data/design/): how the workflows fit together, with a map you can click.
 
 The study is simulated once, on one timeline: sites open, participants are
 screened, enrolled, dosed and visited, adverse events and deviations happen,
@@ -24,7 +25,7 @@ ones the 'gsm' mapping workflows read.
 
 ```r
 # install.packages("pak")
-pak::pak("jwildfire/datasim")
+pak::pak("jwildfire/sim.data")
 ```
 
 workr is not on CRAN. It comes from its public repository, pinned to tag
@@ -34,7 +35,7 @@ you. Every other dependency is on CRAN.
 ## Example
 
 ```r
-library(datasim)
+library(sim.data)
 
 run <- ds_run(list(n_participants = 100, n_sites = 10), seed = 1)
 snap <- ds_snapshot(run, "2024-12-31")
@@ -107,7 +108,7 @@ appends the rows and the event workflow that calls it.
   the Mapped_DATAENT, Mapped_DATACHG and Mapped_QUERY mappings without a
   subjid; the check allows that and nothing else.
 
-## Not in 0.1.0
+## Not in 0.2.0
 
 - Optional study design and study results, such as outcomes by arm.
 - Lab result modeling beyond simple draws (each result is one draw with a
@@ -131,12 +132,12 @@ appends the rows and the event workflow that calls it.
   treatment and visits go on as planned. Each participant's fate and last
   day are drawn once, before any visit, and every domain conforms to them;
   ending treatment at progression means drawing the response before the
-  fate, a change to how every domain is driven that 0.1.0 does not make.
+  fate, a change to how every domain is driven that 0.2.0 does not make.
 - Lab, vital sign and response values that change over time: each value is
   drawn on its own at each visit, kept within plausible limits.
 - Visit, form, lab and pharmacokinetic sample lists as parameters: they are
   fixed reference tables.
-- A TypeScript engine (planned for 0.2). The browser engine in 0.1.0 is
+- A TypeScript engine (planned for a later release). The browser engine in 0.2.0 is
   JavaScript on DuckDB-Wasm.
 
 ## Differences from gsm.datasim
@@ -192,7 +193,7 @@ The full guide, with a worked example, is
 
 ## The browser engine and the parity check
 
-The Demo page runs the same SQL in `site/engine/datasim-engine.mjs`, a small
+The Demo page runs the same SQL in `site/engine/sim.data-engine.mjs`, a small
 JavaScript engine over DuckDB-Wasm. `tools/parity/` checks that it makes
 exactly the rows the R package makes: it runs five studies in both engines and
 compares every table, the snapshots (with their row order) and the order of
@@ -219,4 +220,4 @@ uses.
 Apache License 2.0 (`Apache License (== 2.0)` in `DESCRIPTION`). See
 `LICENSE.md`, and `NOTICE` for what follows gsm.datasim, where the kept column
 list comes from, and the vendored files the site serves.
-datasim is not affiliated with or endorsed by anyone.
+sim.data is not affiliated with or endorsed by anyone.
