@@ -18,7 +18,7 @@ table:
     - {name: instancename, type: VARCHAR}
     - {name: visit_dt, type: DATE}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

@@ -51,7 +51,7 @@ The number of events the callee ran over.
 }
 \description{
 The second of the two step functions. 'workr' calls it as
-\code{datasim::Call}. It builds a table of events from the current events
+\code{sim.data::Call}. It builds a table of events from the current events
 (\code{ev}): each event row is joined with the rows of \code{from}, repeated
 \code{repeat} times, given a new id when \code{as} is set, filtered by \code{where} and
 extended with the \code{with} columns. Then the callee runs over that table.
@@ -60,5 +60,5 @@ starts. When the table is empty the callee does not run.
 }
 \details{
 The exact SQL is described in the authoring guide shipped with the
-package (\code{system.file("workflows", "README.md", package = "datasim")}).
+package (\code{system.file("workflows", "README.md", package = "sim.data")}).
 }

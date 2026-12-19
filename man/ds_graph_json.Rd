@@ -9,7 +9,7 @@ ds_graph_json(path = NULL, workflows = ds_workflows())
 \arguments{
 \item{path}{File to write. With \code{NULL} nothing is written.}
 
-\item{workflows}{A \code{datasim_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
+\item{workflows}{A \code{sim_data_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
 }
 \value{
 The JSON text, invisibly.

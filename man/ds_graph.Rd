@@ -7,7 +7,7 @@
 ds_graph(workflows = ds_workflows())
 }
 \arguments{
-\item{workflows}{A \code{datasim_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
+\item{workflows}{A \code{sim_data_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
 }
 \value{
 A list with

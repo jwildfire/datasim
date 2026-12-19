@@ -11,7 +11,7 @@ meta:
   Appends: []
   Calls: [adverse_event]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: adverse_event_list
     params:
       workflow: adverse_event

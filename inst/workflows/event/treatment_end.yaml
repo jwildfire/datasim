@@ -10,7 +10,7 @@ meta:
   Appends: []
   Calls: [raw_sdrgcomp]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: treatment_end_record
     params:
       workflow: raw_sdrgcomp

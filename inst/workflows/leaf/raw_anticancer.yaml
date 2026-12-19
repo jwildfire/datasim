@@ -16,7 +16,7 @@ table:
     - {name: cmtrt, type: VARCHAR}
     - {name: cmst_dt, type: DATE}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

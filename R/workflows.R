@@ -6,7 +6,10 @@
 #' runs:
 #'
 #' * workflow ids are unique and equal the file names;
-#' * every step is `datasim::Sql` or `datasim::Call` with known parameters;
+#' * every step is `sim.data::Sql` or `sim.data::Call` with known parameters
+#'   (the names of datasim 0.1.x, `datasim::Sql` and `datasim::Call`, are
+#'   still accepted in this release: they are rewritten to the new names with
+#'   a deprecation warning);
 #' * every called workflow exists;
 #' * the declared `Reads`, `Appends`, `Calls` (and, for snapshot
 #'   workflows, `Creates`) in `meta` equal
@@ -33,14 +36,14 @@
 #' @param path Folder holding the workflow files. Defaults to the workflows
 #'   shipped with the package.
 #'
-#' @return A `datasim_workflows` object: a list with `workflows` (named list
+#' @return A `sim_data_workflows` object: a list with `workflows` (named list
 #'   of workflows), `tables` (declared leaf tables), `reference` (reference
 #'   tables with their rows) and `path`.
 #' @export
 #' @examples
 #' wf <- ds_workflows()
 #' names(wf$workflows)
-ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
+ds_workflows <- function(path = system.file("workflows", package = "sim.data")) {
   if (!nzchar(path) || !dir.exists(path)) {
     stop("Workflow folder not found: ", path, call. = FALSE)
   }
@@ -54,6 +57,7 @@ ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
   workflows <- list()
   reference <- list()
   tables <- list()
+  renamed <- list()
 
   for (f in files) {
     id <- sub("\\.ya?ml$", "", basename(f))
@@ -92,6 +96,9 @@ ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
     wf$level <- level
     wf$file <- f
     wf$yaml <- text
+    up <- upgrade_step_names(wf$steps)
+    wf$steps <- up$steps
+    if (length(up$old)) renamed[[id]] <- up$old
 
     if (level == "reference") {
       tb <- check_table(wf$table, id, reference = TRUE)
@@ -148,6 +155,8 @@ ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
     problems <- c(problems, check_params(workflows[[names(lv)[lv == "study"]]]$meta$Params))
   }
 
+  warn_step_names(renamed)
+
   if (length(problems)) {
     stop(
       "Workflow validation failed:\n",
@@ -158,14 +167,14 @@ ds_workflows <- function(path = system.file("workflows", package = "datasim")) {
 
   structure(
     list(workflows = workflows, tables = tables, reference = reference, path = path),
-    class = "datasim_workflows"
+    class = "sim_data_workflows"
   )
 }
 
 #' @export
-print.datasim_workflows <- function(x, ...) {
+print.sim_data_workflows <- function(x, ...) {
   lv <- vapply(x$workflows, function(w) w$level, character(1))
-  cat("<datasim_workflows>", length(x$workflows), "workflows,",
+  cat("<sim_data_workflows>", length(x$workflows), "workflows,",
       length(x$tables), "tables,", length(x$reference), "reference tables\n")
   for (l in unique(lv)) {
     cat(sprintf("  %-12s %s\n", l, paste(names(lv)[lv == l], collapse = ", ")))
@@ -236,9 +245,59 @@ check_table <- function(tb, id, reference) {
 }
 
 step_params <- list(
-  "datasim::Sql" = c("sql", "when"),
-  "datasim::Call" = c("workflow", "as", "where", "repeat", "with", "from", "key", "when")
+  "sim.data::Sql" = c("sql", "when"),
+  "sim.data::Call" = c("workflow", "as", "where", "repeat", "with", "from", "key", "when")
 )
+
+# The step names of datasim 0.1.x. sim.data 0.2.x still accepts them:
+# ds_workflows() rewrites them to the new names and gives one deprecation
+# warning. They will be refused in a later release.
+deprecated_step_names <- c(
+  "datasim::Sql" = "sim.data::Sql",
+  "datasim::Call" = "sim.data::Call"
+)
+
+# Rewrite deprecated step names in a list of steps. Returns the steps and the
+# old names found (one per rewritten step).
+upgrade_step_names <- function(steps) {
+  old <- character()
+  if (!is.list(steps)) {
+    return(list(steps = steps, old = old))
+  }
+  for (i in seq_along(steps)) {
+    st <- steps[[i]]
+    if (!is.list(st)) next
+    nm <- st$name
+    if (is.character(nm) && length(nm) == 1L && nm %in% names(deprecated_step_names)) {
+      old <- c(old, nm)
+      steps[[i]]$name <- unname(deprecated_step_names[[nm]])
+    }
+  }
+  list(steps = steps, old = old)
+}
+
+# One warning for all deprecated step names found in one load. `renamed` is a
+# named list: workflow id -> old names found in it.
+warn_step_names <- function(renamed) {
+  if (!length(renamed)) {
+    return(invisible(NULL))
+  }
+  old <- sort_c(unique(unlist(renamed, use.names = FALSE)))
+  new <- unname(deprecated_step_names[old])
+  ids <- sort_c(names(renamed))
+  warning(
+    sprintf(
+      "%s %s %s deprecated; use %s. Rewritten in %d step(s) of workflow(s): %s.",
+      if (length(old) > 1L) "step names" else "step name",
+      paste(old, collapse = " and "),
+      if (length(old) > 1L) "are" else "is",
+      paste(new, collapse = " and "),
+      length(unlist(renamed, use.names = FALSE)), paste(ids, collapse = ", ")
+    ),
+    call. = FALSE
+  )
+  invisible(NULL)
+}
 
 # Every piece of SQL text in a workflow, labelled by step.
 step_sql <- function(wf) {
@@ -247,10 +306,10 @@ step_sql <- function(wf) {
     st <- wf$steps[[i]]
     p <- st$params
     lab <- st$output %||% paste0("step", i)
-    if (identical(st$name, "datasim::Sql")) {
+    if (identical(st$name, "sim.data::Sql")) {
       if (is.character(p$sql)) out[[length(out) + 1L]] <- list(step = lab, sql = p$sql, kind = "sql")
       if (is.character(p$when)) out[[length(out) + 1L]] <- list(step = lab, sql = p$when, kind = "when")
-    } else if (identical(st$name, "datasim::Call")) {
+    } else if (identical(st$name, "sim.data::Call")) {
       for (k in c("where", "repeat", "key", "when")) {
         if (!is.null(p[[k]])) out[[length(out) + 1L]] <- list(step = lab, sql = sql_text(p[[k]]), kind = k)
       }
@@ -284,7 +343,7 @@ check_workflow <- function(wf, id, ids, known, tables = list()) {
     st <- steps[[i]]
     lab <- outputs[[i]]
     if (!is.character(st$name) || length(st$name) != 1L || !st$name %in% names(step_params)) {
-      problems <- c(problems, sprintf("%s/%s: step must be datasim::Sql or datasim::Call, not '%s'",
+      problems <- c(problems, sprintf("%s/%s: step must be sim.data::Sql or sim.data::Call, not '%s'",
                                       id, lab, st$name %||% ""))
       next
     }
@@ -305,7 +364,7 @@ check_workflow <- function(wf, id, ids, known, tables = list()) {
         }
       }
     }
-    if (st$name == "datasim::Sql") {
+    if (st$name == "sim.data::Sql") {
       if (!is.character(p$sql) || length(p$sql) != 1L) {
         problems <- c(problems, sprintf("%s/%s: Sql needs one sql text", id, lab))
       }
@@ -431,7 +490,7 @@ root_id <- function(workflows) {
 #' The parameters of a run are declared in the root (study) workflow under
 #' `meta$Params`, each with a default, a type and a description.
 #'
-#' @param workflows A `datasim_workflows` object from [ds_workflows()].
+#' @param workflows A `sim_data_workflows` object from [ds_workflows()].
 #' @return A data frame with columns `name`, `type`, `default` and
 #'   `description`.
 #' @export

@@ -18,7 +18,7 @@ table:
     - {name: pktpt, type: VARCHAR}
     - {name: pkperf, type: VARCHAR}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

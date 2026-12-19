@@ -10,11 +10,11 @@ meta:
   Appends: []
   Calls: [raw_enroll, raw_randomization]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: enroll_record
     params:
       workflow: raw_enroll
-  - name: datasim::Call
+  - name: sim.data::Call
     output: randomization_record
     params:
       workflow: raw_randomization

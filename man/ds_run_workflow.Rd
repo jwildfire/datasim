@@ -27,7 +27,7 @@ names and defaults. Parameters not given take their defaults.}
 pure function of the seed, an event id and a draw name, so the same seed
 gives the same rows.}
 
-\item{workflows}{A \code{datasim_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
+\item{workflows}{A \code{sim_data_workflows} object from \code{\link[=ds_workflows]{ds_workflows()}}.}
 
 \item{con}{Optional DuckDB connection to use instead of a new in-memory
 database. It must not already hold the run's tables.}
@@ -39,7 +39,7 @@ this depth.}
 \item{verbose}{Show the log messages of 'workr'.}
 }
 \value{
-A \code{datasim_run} object.
+A \code{sim_data_run} object.
 }
 \description{
 For testing a workflow on its own, usually a leaf or an event workflow

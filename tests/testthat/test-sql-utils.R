@@ -1,12 +1,12 @@
 test_that("statements split on semicolons outside literals and comments", {
-  s <- datasim:::sql_split("SELECT ';' AS a; -- a; comment\nSELECT 2 /* ; */ ;  ; ")
+  s <- sim.data:::sql_split("SELECT ';' AS a; -- a; comment\nSELECT 2 /* ; */ ;  ; ")
   expect_length(s, 2)
   expect_match(s[[1]], "';'", fixed = TRUE)
   expect_match(s[[2]], "^-- a; comment\nSELECT 2")
 })
 
 test_that("forbidden functions are found in code, not in literals", {
-  f <- datasim:::sql_forbidden
+  f <- sim.data:::sql_forbidden
   expect_equal(f("SELECT random()"), "random()")
   expect_equal(f("SELECT 'random()' AS x -- now()"), character())
   expect_true("current_date" %in% f("SELECT current_date"))
@@ -26,23 +26,23 @@ test_that("forbidden functions are found in code, not in literals", {
 test_that("reads, appends and creates are found", {
   known <- c("ev", "raw_ae", "ae_terms")
   sql <- "INSERT INTO raw_ae SELECT * FROM ev JOIN ae_terms t ON 1 = 1 -- FROM raw_x"
-  expect_setequal(datasim:::sql_reads(sql, known), c("ev", "ae_terms"))
-  expect_equal(datasim:::sql_appends(sql), "raw_ae")
-  expect_equal(datasim:::sql_creates("CREATE OR REPLACE TEMP VIEW out_x AS SELECT 1"), "out_x")
+  expect_setequal(sim.data:::sql_reads(sql, known), c("ev", "ae_terms"))
+  expect_equal(sim.data:::sql_appends(sql), "raw_ae")
+  expect_equal(sim.data:::sql_creates("CREATE OR REPLACE TEMP VIEW out_x AS SELECT 1"), "out_x")
 })
 
 test_that("dollar-quoted and E'' strings are literals", {
-  expect_equal(datasim:::sql_split("SELECT $$p;q$$ AS a"), "SELECT $$p;q$$ AS a")
-  expect_equal(datasim:::sql_split("SELECT $t$p;q$t$ AS a; SELECT 2"), c("SELECT $t$p;q$t$ AS a", "SELECT 2"))
-  expect_length(datasim:::sql_split("SELECT E'p\\';q' AS b FROM ev; SELECT 2"), 2)
-  expect_equal(datasim:::sql_reads("SELECT E'p\\';q' AS b FROM ev", "ev"), "ev")
-  expect_equal(datasim:::sql_forbidden("SELECT $$now()$$"), character())
+  expect_equal(sim.data:::sql_split("SELECT $$p;q$$ AS a"), "SELECT $$p;q$$ AS a")
+  expect_equal(sim.data:::sql_split("SELECT $t$p;q$t$ AS a; SELECT 2"), c("SELECT $t$p;q$t$ AS a", "SELECT 2"))
+  expect_length(sim.data:::sql_split("SELECT E'p\\';q' AS b FROM ev; SELECT 2"), 2)
+  expect_equal(sim.data:::sql_reads("SELECT E'p\\';q' AS b FROM ev", "ev"), "ev")
+  expect_equal(sim.data:::sql_forbidden("SELECT $$now()$$"), character())
   # A positional parameter is not a dollar quote.
-  expect_equal(datasim:::sql_strip("SELECT $1, $2"), "SELECT $1, $2")
+  expect_equal(sim.data:::sql_strip("SELECT $1, $2"), "SELECT $1, $2")
 })
 
 test_that("more clock, pick, file and session uses are forbidden", {
-  f <- function(x) datasim:::sql_forbidden(x)
+  f <- function(x) sim.data:::sql_forbidden(x)
   hit <- function(x) expect_true(length(f(x)) > 0, info = x)
   for (e in c(
     "transaction_timestamp()", "current_localtimestamp()", "get_current_timestamp()",
@@ -70,8 +70,8 @@ test_that("quoted, schema-qualified and unknown table names are read", {
     "JOIN c ON TRUE, LATERAL (SELECT 1) x JOIN range(3) r ON TRUE JOIN nosuch n ON TRUE",
     "WHERE extract(year FROM ev.event_dt) > 2000"
   )
-  expect_setequal(datasim:::sql_reads(sql, known), c("ev", "raw_site", "raw_ae"))
-  expect_setequal(datasim:::sql_tables(sql), c("ev", "raw_site", "raw_ae", "nosuch"))
-  expect_setequal(datasim:::sql_appends("INSERT INTO \"raw_x\" BY NAME SELECT 1; INSERT INTO main.y SELECT 2"), c("raw_x", "y"))
-  expect_equal(datasim:::sql_appends_by_position("INSERT INTO raw_x BY NAME SELECT 1; INSERT INTO main.y SELECT 2"), "y")
+  expect_setequal(sim.data:::sql_reads(sql, known), c("ev", "raw_site", "raw_ae"))
+  expect_setequal(sim.data:::sql_tables(sql), c("ev", "raw_site", "raw_ae", "nosuch"))
+  expect_setequal(sim.data:::sql_appends("INSERT INTO \"raw_x\" BY NAME SELECT 1; INSERT INTO main.y SELECT 2"), c("raw_x", "y"))
+  expect_equal(sim.data:::sql_appends_by_position("INSERT INTO raw_x BY NAME SELECT 1; INSERT INTO main.y SELECT 2"), "y")
 })

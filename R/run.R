@@ -11,7 +11,7 @@
 #' @param seed The seed: one number or one string. Every random draw is a
 #'   pure function of the seed, an event id and a draw name, so the same seed
 #'   gives the same rows.
-#' @param workflows A `datasim_workflows` object from [ds_workflows()].
+#' @param workflows A `sim_data_workflows` object from [ds_workflows()].
 #' @param con Optional DuckDB connection to use instead of a new in-memory
 #'   database. It must not already hold the run's tables.
 #' @param max_depth Maximum depth of nested calls (the study workflow is
@@ -19,7 +19,7 @@
 #'   this depth.
 #' @param verbose Show the log messages of 'workr'.
 #'
-#' @return A `datasim_run` object: an environment holding the connection
+#' @return A `sim_data_run` object: an environment holding the connection
 #'   (`con`), the seed, the resolved parameters, the workflows, the step
 #'   trace and the elapsed seconds.
 #' @export
@@ -66,7 +66,7 @@ ds_run <- function(params = list(), seed = 1, workflows = ds_workflows(), con = 
 #' @param events A data frame of events.
 #' @inheritParams ds_run
 #'
-#' @return A `datasim_run` object.
+#' @return A `sim_data_run` object.
 #' @export
 #' @examples
 #' ev <- data.frame(
@@ -116,7 +116,7 @@ ds_run_workflow <- function(id, events, params = list(), seed = 1, workflows = d
 }
 
 new_run <- function(params, seed, workflows, con, max_depth, verbose) {
-  if (!inherits(workflows, "datasim_workflows")) {
+  if (!inherits(workflows, "sim_data_workflows")) {
     stop("`workflows` must come from ds_workflows().", call. = FALSE)
   }
   if (length(seed) != 1L || is.na(seed) || !(is.numeric(seed) || is.character(seed))) {
@@ -152,7 +152,7 @@ new_run <- function(params, seed, workflows, con, max_depth, verbose) {
   run$trace <- list()
   run$n_trace <- 0L
   run$ev_counter <- 0L
-  class(run) <- "datasim_run"
+  class(run) <- "sim_data_run"
 
   load_macros(con, run$seed)
   create_tables(con, workflows)
@@ -239,7 +239,7 @@ param_literal <- function(v) {
 }
 
 load_macros <- function(con, seed) {
-  f <- system.file("sql", "macros.sql", package = "datasim")
+  f <- system.file("sql", "macros.sql", package = "sim.data")
   sql <- paste(readLines(f, warn = FALSE), collapse = "\n")
   sql <- gsub("{{seed}}", gsub("'", "''", seed, fixed = TRUE), sql, fixed = TRUE)
   for (s in sql_split(sql)) DBI::dbExecute(con, s)
@@ -276,12 +276,12 @@ create_tables <- function(con, workflows) {
 }
 
 #' @export
-print.datasim_run <- function(x, ...) {
+print.sim_data_run <- function(x, ...) {
   if (!DBI::dbIsValid(x$con)) {
-    cat("<datasim_run> (closed)\n")
+    cat("<sim_data_run> (closed)\n")
     return(invisible(x))
   }
-  cat("<datasim_run> seed", x$seed, "\n")
+  cat("<sim_data_run> seed", x$seed, "\n")
   p <- vapply(x$params, function(v) format(v), character(1))
   cat(" params:", paste0(names(p), " = ", p, collapse = ", "), "\n")
   counts <- vapply(names(x$workflows$tables), function(t) {
@@ -298,7 +298,7 @@ print.datasim_run <- function(x, ...) {
 
 #' Close a run's database
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @return `NULL`, invisibly.
 #' @export
 ds_close <- function(run) {
@@ -312,7 +312,7 @@ ds_close <- function(run) {
 #' `event_id` and `entered_dt` and any internal columns. Use [ds_snapshot()]
 #' for the raw tables as they stood on a date.
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @param table Table name, for example `"raw_ae"`, `"event_log"` or a
 #'   reference table.
 #' @return A data frame ordered by `event_id` and then every column.
@@ -335,7 +335,7 @@ ds_table <- function(run, table) {
 #' it and its date. `seq` orders the events: by batch, and within a batch by
 #' event id.
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @return A data frame.
 #' @export
 #' @examples
@@ -354,7 +354,7 @@ ds_event_log <- function(run) {
 #' a Call), the statement, the rows it changed (for a Call: the events the
 #' callee ran over) and how long it took in milliseconds.
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @return A data frame.
 #' @export
 #' @examples

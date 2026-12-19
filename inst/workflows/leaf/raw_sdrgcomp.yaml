@@ -20,7 +20,7 @@ table:
     - {name: sdrgend_dt, type: DATE, description: Last day of study treatment.}
     - {name: mincreated_dts, type: TIMESTAMP}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

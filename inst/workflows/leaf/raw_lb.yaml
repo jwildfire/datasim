@@ -31,7 +31,7 @@ table:
     - {name: lbnrhi, type: DOUBLE}
     - {name: toxgrg_nsv, type: VARCHAR}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

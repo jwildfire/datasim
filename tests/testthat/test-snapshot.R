@@ -75,12 +75,12 @@ test_that("rows that differ only in entered_dt come back in entered_dt order", {
     "meta:\n  Type: leaf\n  ID: tie\n  Description: Rows that tie on every visible column.\n",
     "  Reads: [ev]\n  Appends: [tie]\n  Calls: []\n",
     "table:\n  name: tie\n  columns:\n    - {name: note, type: VARCHAR}\n",
-    "steps:\n  - name: datasim::Sql\n    output: rows\n    params:\n      sql: |\n",
+    "steps:\n  - name: sim.data::Sql\n    output: rows\n    params:\n      sql: |\n",
     "        INSERT INTO tie BY NAME\n",
     "        SELECT 'x' AS note, ev.event_id, ev.event_dt + (41 - ev.rep) AS entered_dt FROM ev\n"
   )
   study <- study_yaml(
-    "  - name: datasim::Call\n    output: go\n    params:\n      workflow: tie\n      repeat: 40\n",
+    "  - name: sim.data::Call\n    output: go\n    params:\n      workflow: tie\n      repeat: 40\n",
     calls = "[tie]"
   )
   wf <- ds_workflows(write_workflows(list("study/study.yaml" = study, "leaf/tie.yaml" = tie_leaf)))

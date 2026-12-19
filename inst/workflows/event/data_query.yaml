@@ -10,11 +10,11 @@ meta:
   Appends: []
   Calls: [raw_query, data_query]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: query_record
     params:
       workflow: raw_query
-  - name: datasim::Call
+  - name: sim.data::Call
     output: requery
     params:
       workflow: data_query

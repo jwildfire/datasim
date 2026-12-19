@@ -13,7 +13,7 @@ meta:
   Appends: []
   Calls: [raw_ie, raw_baseline]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: criteria
     params:
       workflow: raw_ie
@@ -28,7 +28,7 @@ steps:
                ELSE u(ev.event_id, 'also_failed') >= 0.1 END
         entry_lag: >-
           CAST(floor(u(ev.parent_id, 'ie_entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: baseline_scan
     params:
       workflow: raw_baseline

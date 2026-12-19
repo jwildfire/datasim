@@ -10,31 +10,31 @@ meta:
   Appends: []
   Calls: [snapshot_subj, snapshot_ae, snapshot_conmeds, snapshot_study, snapshot_site, snapshot_datachg, snapshot_query]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: subj_view
     params:
       workflow: snapshot_subj
-  - name: datasim::Call
+  - name: sim.data::Call
     output: ae_view
     params:
       workflow: snapshot_ae
-  - name: datasim::Call
+  - name: sim.data::Call
     output: conmeds_view
     params:
       workflow: snapshot_conmeds
-  - name: datasim::Call
+  - name: sim.data::Call
     output: study_view
     params:
       workflow: snapshot_study
-  - name: datasim::Call
+  - name: sim.data::Call
     output: site_view
     params:
       workflow: snapshot_site
-  - name: datasim::Call
+  - name: sim.data::Call
     output: datachg_view
     params:
       workflow: snapshot_datachg
-  - name: datasim::Call
+  - name: sim.data::Call
     output: query_view
     params:
       workflow: snapshot_query

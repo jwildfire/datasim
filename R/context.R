@@ -9,12 +9,12 @@
 .ds <- new.env(parent = emptyenv())
 .ds$stack <- list()
 
-ds_frame <- function(step = "A datasim step") {
+ds_frame <- function(step = "A sim.data step") {
   n <- length(.ds$stack)
   if (n == 0L) {
     stop(
       step, " can only run inside ds_run(), ds_run_workflow() or ds_snapshot(): ",
-      "there is no active datasim run.",
+      "there is no active sim.data run.",
       call. = FALSE
     )
   }

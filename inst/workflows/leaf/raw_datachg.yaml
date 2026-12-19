@@ -22,7 +22,7 @@ table:
     - {name: n_changes, type: INTEGER, description: All changes ever made; the snapshot counts those made by its date.}
     - {name: chg_gap, type: INTEGER, internal: true, description: Days between entry and the first change and between changes.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

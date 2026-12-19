@@ -14,7 +14,7 @@ meta:
   Appends: []
   Calls: [visit]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: visits
     params:
       workflow: visit

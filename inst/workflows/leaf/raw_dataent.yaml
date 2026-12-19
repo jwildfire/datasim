@@ -18,7 +18,7 @@ table:
     - {name: visit_date, type: DATE}
     - {name: data_entry_lag, type: INTEGER}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

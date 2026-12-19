@@ -35,7 +35,7 @@ table:
     - {name: end_dt, type: DATE, internal: true, description: Last day on study (used by the snapshot).}
     - {name: trt_end_dt, type: DATE, internal: true, description: Last day of study treatment (used by the snapshot).}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

@@ -1,4 +1,4 @@
 library(testthat)
-library(datasim)
+library(sim.data)
 
-test_check("datasim")
+test_check("sim.data")

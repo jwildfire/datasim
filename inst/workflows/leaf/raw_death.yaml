@@ -23,7 +23,7 @@ table:
     - {name: death_dt, type: DATE}
     - {name: deathcls, type: VARCHAR}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

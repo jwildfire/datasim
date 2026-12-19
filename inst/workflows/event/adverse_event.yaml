@@ -10,11 +10,11 @@ meta:
   Appends: []
   Calls: [raw_ae, raw_conmeds, data_entry]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: ae_record
     params:
       workflow: raw_ae
-  - name: datasim::Call
+  - name: sim.data::Call
     output: conmed_records
     params:
       workflow: raw_conmeds
@@ -26,7 +26,7 @@ steps:
         event_dt: "least(ev.end_dt, ev.event_dt + u_int(ev.event_id, 'start_day', 0, 3))"
         entry_lag: >-
           CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: ae_entry
     params:
       workflow: data_entry

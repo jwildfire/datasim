@@ -27,11 +27,11 @@ meta:
     consent_withdrawal_share: {type: number, default: 0.4, description: Share of participants leaving early (other than by death) who withdraw consent; the rest are lost to follow-up.}
     anticancer_prob: {type: number, default: 0.5, description: Chance that a dosed participant who leaves early or dies starts new anticancer therapy before leaving.}
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: study_record
     params:
       workflow: raw_study
-  - name: datasim::Call
+  - name: sim.data::Call
     output: sites
     params:
       workflow: site

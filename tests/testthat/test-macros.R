@@ -1,7 +1,7 @@
 macro_con <- function(seed, threads = NULL) {
   con <- test_con()
   if (!is.null(threads)) DBI::dbExecute(con, paste0("SET threads = ", threads))
-  datasim:::load_macros(con, seed)
+  sim.data:::load_macros(con, seed)
   con
 }
 

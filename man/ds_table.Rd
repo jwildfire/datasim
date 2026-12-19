@@ -7,7 +7,7 @@
 ds_table(run, table)
 }
 \arguments{
-\item{run}{A \code{datasim_run} from \code{\link[=ds_run]{ds_run()}}.}
+\item{run}{A \code{sim_data_run} from \code{\link[=ds_run]{ds_run()}}.}
 
 \item{table}{Table name, for example \code{"raw_ae"}, \code{"event_log"} or a
 reference table.}

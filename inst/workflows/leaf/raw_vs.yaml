@@ -28,7 +28,7 @@ table:
     - {name: temp, type: DOUBLE, description: Degrees Celsius.}
     - {name: resp, type: DOUBLE, description: Breaths per minute.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |
