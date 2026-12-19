@@ -68,6 +68,18 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
   gap: 0.5rem;
 }
 .brand img { width: 1.5rem; height: 1.5rem; }
+.site-nav { margin-left: auto; }
+.repo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+  border-radius: 0.4rem;
+  color: var(--fg);
+  line-height: 0;
+}
+.repo-link:hover { background: var(--code-bg); color: var(--accent); }
+.repo-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .site-nav ul {
   list-style: none;
   margin: 0;
@@ -141,5 +153,7 @@ ul.plain li { margin: 0.35rem 0; }
 .site-footer .inner { max-width: 64rem; margin: 0 auto; padding: 1rem 1.25rem; }
 @media (max-width: 34rem) {
   h1 { font-size: 1.7rem; }
-  .site-header .inner { flex-direction: column; align-items: flex-start; }
+  .site-header .inner { flex-direction: column; align-items: flex-start; position: relative; }
+  .site-nav { margin-left: 0; }
+  .repo-link { position: absolute; top: 0.5rem; right: 1.25rem; }
 }

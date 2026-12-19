@@ -39,6 +39,9 @@
 #     (globalThis.x =, window.x =, self.x =), so no debug or test hook ships.
 # 10. Our own notes in site/vendor/ (its *.md files) are served too: rules 3
 #     and 6 apply to them.
+# 11. Every non-vendor html page has, inside its <header>, an <a> whose href is
+#     exactly https://github.com/jwildfire/datasim and that has an aria-label
+#     (the GitHub icon link to the site's own repository).
 
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -75,6 +78,11 @@ code_files=$(find "$SITE" -path "$SITE/vendor" -prune -o -type f \( -name '*.htm
 for f in $html_files; do
   r=$(rel "$f")
   content=$(flat "$f")
+
+  # 11. GitHub icon link in the header
+  hdr=$(printf '%s' "$content" | grep -oE '<header[ >].*</header>' | sed -E 's#</header>.*#</header>#' | head -n 1)
+  printf '%s' "$hdr" | grep -oE '<a [^>]*>' | grep -E 'href="https://github\.com/jwildfire/datasim"' | grep -qE 'aria-label="[^"]+"' \
+    || fail "$r: no GitHub repository link (exact href, with aria-label) inside <header>"
 
   # 1. CSP
   meta=$(printf '%s' "$content" | grep -oiE '<meta[^>]*http-equiv="Content-Security-Policy"[^>]*>' | head -n 1)
