@@ -17,13 +17,13 @@ meta:
     label: {type: string, default: x, description: A label.}
     mode: {type: integer, default: 0, description: Which error path to take (0 for none).}
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: root_record
     params:
       workflow: rec
       with:
         note: ev.label
-  - name: datasim::Call
+  - name: sim.data::Call
     output: kids
     params:
       workflow: kid
@@ -33,7 +33,7 @@ steps:
       with:
         note: "'kid ' || CAST(ev.rep AS VARCHAR)"
         event_dt: ev.event_dt + ev.rep
-  - name: datasim::Call
+  - name: sim.data::Call
     output: never_run
     params:
       workflow: rec
@@ -41,7 +41,7 @@ steps:
       when: prob > 2
       with:
         note: "'never'"
-  - name: datasim::Call
+  - name: sim.data::Call
     output: unknown_when
     params:
       workflow: rec
@@ -49,7 +49,7 @@ steps:
       when: CASE WHEN mode = 9 THEN true END
       with:
         note: "'unknown'"
-  - name: datasim::Call
+  - name: sim.data::Call
     output: null_key
     params:
       workflow: rec
@@ -60,7 +60,7 @@ steps:
       when: mode = 1
       with:
         note: "'g'"
-  - name: datasim::Call
+  - name: sim.data::Call
     output: duplicate_key
     params:
       workflow: rec
@@ -70,7 +70,7 @@ steps:
       when: mode = 2
       with:
         note: "'d'"
-  - name: datasim::Call
+  - name: sim.data::Call
     output: endless
     params:
       workflow: chain

@@ -6,11 +6,11 @@ meta:
   Appends: []
   Calls: [rec]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: record
     params:
       workflow: rec
-  - name: datasim::Call
+  - name: sim.data::Call
     output: grandchild_record
     params:
       workflow: rec

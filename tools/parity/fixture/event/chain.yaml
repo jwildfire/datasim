@@ -6,7 +6,7 @@ meta:
   Appends: []
   Calls: [chain]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: again
     params:
       workflow: chain

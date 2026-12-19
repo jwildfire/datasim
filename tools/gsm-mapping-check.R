@@ -1,4 +1,4 @@
-# Local check: gsm.mapping's mapping workflows on datasim snapshots.
+# Local check: gsm.mapping's mapping workflows on sim.data snapshots.
 #
 # What it does:
 #   1. Compares the kept raw column lists in
@@ -28,7 +28,7 @@ suppressMessages({
   if (file.exists("DESCRIPTION") && requireNamespace("pkgload", quietly = TRUE)) {
     pkgload::load_all(".", quiet = TRUE, export_all = FALSE)
   } else {
-    library(datasim)
+    library(sim.data)
   }
 })
 

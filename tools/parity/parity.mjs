@@ -1,5 +1,5 @@
-// Parity check: the JavaScript engine (site/engine/datasim-engine.mjs on
-// DuckDB-Wasm in Node) and the R engine (the datasim package on DuckDB in R)
+// Parity check: the JavaScript engine (site/engine/sim.data-engine.mjs on
+// DuckDB-Wasm in Node) and the R engine (the sim.data package on DuckDB in R)
 // must make the same rows, and stop with the same errors.
 //
 // For each study case below it runs the study in both engines and compares,
@@ -37,7 +37,7 @@ const repo = path.resolve(here, "..", "..");
 const require = createRequire(path.join(here, "package.json"));
 
 const { runStudy, snapshot, snapshotSql, tableNames } = await import(
-  path.join(repo, "site", "engine", "datasim-engine.mjs")
+  path.join(repo, "site", "engine", "sim.data-engine.mjs")
 );
 const { wrapConnection } = await import(path.join(repo, "site", "engine", "duckdb-db.mjs"));
 

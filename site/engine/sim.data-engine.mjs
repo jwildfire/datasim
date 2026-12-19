@@ -1,6 +1,6 @@
-// datasim engine for JavaScript.
+// sim.data engine for JavaScript.
 //
-// Runs the datasim workflows on DuckDB, the same way the R package does, so a
+// Runs the sim.data workflows on DuckDB, the same way the R package does, so a
 // seed and a set of parameters give the same rows in R and in the browser.
 // It knows the two step kinds only (Sql and Call). It reads engine.json,
 // which tools/build-site-data.R writes from the workflow files; it has no
@@ -19,6 +19,22 @@
 // No dependencies. All data is simulated.
 
 const EVENT_COLS = ["event_id", "parent_id", "event_type", "rep"];
+
+// R: step_params and deprecated_step_names in R/workflows.R. The step names
+// of datasim 0.1.x (datasim::Sql, datasim::Call) are still accepted in
+// sim.data 0.2.x; the R side rewrites them when it loads the workflows, so
+// engine.json normally holds only the new names.
+const STEP_KINDS = {
+  "sim.data::Sql": "Sql",
+  "sim.data::Call": "Call",
+  "datasim::Sql": "Sql",
+  "datasim::Call": "Call",
+};
+
+// "Sql" or "Call" for a step name, or null for a name that is neither.
+export function stepKind(name) {
+  return Object.hasOwn(STEP_KINDS, name) ? STEP_KINDS[name] : null;
+}
 
 // R: sql_quote()
 export function sqlQuote(x) {
@@ -234,8 +250,9 @@ async function runWorkflowIn(run, id, evTable, depth, chain, nEvents, trace) {
   await bindEv(run.db, evTable);
   if (trace) progress(run, id, depth);
   for (const st of wf.steps || []) {
-    if (st.name === "datasim::Sql") await sqlStep(frame, st);
-    else if (st.name === "datasim::Call") await callStep(frame, st);
+    const kind = stepKind(st.name);
+    if (kind === "Sql") await sqlStep(frame, st);
+    else if (kind === "Call") await callStep(frame, st);
     else throw new Error("Workflow '" + id + "': unknown step " + st.name);
   }
 }

@@ -1,4 +1,4 @@
-// The Demo page: runs the datasim workflows in the browser on DuckDB-Wasm,
+// The Demo page: runs the sim.data workflows in the browser on DuckDB-Wasm,
 // shows the study in the table viewer, lets the visitor move the as-of date
 // and traces any row back to the events and workflows that made it.
 //
@@ -17,7 +17,7 @@ async function loadModules() {
   if (engineApi) return;
   const [d, e, w] = await Promise.all([
     import("../vendor/duckdb-wasm/duckdb-browser.bundle.mjs"),
-    import("../engine/datasim-engine.mjs"),
+    import("../engine/sim.data-engine.mjs"),
     import("../engine/duckdb-db.mjs"),
   ]);
   duckdb = d;
@@ -280,10 +280,23 @@ function qname(r) {
 
 // ---- tables and groups ------------------------------------------------------
 
+// Whether a step is a Sql or a Call step. The step names of datasim 0.1.x
+// are accepted too, as the engine accepts them (stepKind() in
+// ../engine/sim.data-engine.mjs).
+const STEP_KINDS = {
+  "sim.data::Sql": "Sql",
+  "sim.data::Call": "Call",
+  "datasim::Sql": "Sql",
+  "datasim::Call": "Call",
+};
+function stepIs(st, kind) {
+  return Object.hasOwn(STEP_KINDS, st.name) && STEP_KINDS[st.name] === kind;
+}
+
 function leafCallerLevel(leaf) {
   for (const wf of Object.values(state.engine.workflows)) {
     for (const st of wf.steps || []) {
-      if (st.name === "datasim::Call" && st.params && st.params.workflow === leaf) return wf.level;
+      if (stepIs(st, "Call") && st.params && st.params.workflow === leaf) return wf.level;
     }
   }
   return null;
@@ -545,7 +558,7 @@ function makers(workflow, type, parentWorkflow, eventId) {
     if (callers && !callers.has(wf.id)) continue;
     for (const st of wf.steps || []) {
       const p = st.params || {};
-      if (st.name === "datasim::Call" && p.workflow === workflow && p.as === type) out.push({ wf, st });
+      if (stepIs(st, "Call") && p.workflow === workflow && p.as === type) out.push({ wf, st });
     }
   }
   if (out.length < 2 || eventId == null) return out;
@@ -568,7 +581,7 @@ function sameEventWorkflows(from) {
     const wf = state.engine.workflows[queue.shift()];
     for (const st of (wf && wf.steps) || []) {
       const p = st.params || {};
-      if (st.name !== "datasim::Call" || p.as != null || seen.has(p.workflow)) continue;
+      if (!stepIs(st, "Call") || p.as != null || seen.has(p.workflow)) continue;
       seen.add(p.workflow);
       queue.push(p.workflow);
     }
@@ -588,7 +601,7 @@ function pathToLeaf(from, leaf) {
     const wf = state.engine.workflows[id];
     for (const st of (wf && wf.steps) || []) {
       const p = st.params || {};
-      if (st.name !== "datasim::Call" || p.as != null || seen.has(p.workflow)) continue;
+      if (!stepIs(st, "Call") || p.as != null || seen.has(p.workflow)) continue;
       seen.add(p.workflow);
       queue.push([...path, p.workflow]);
     }
@@ -694,7 +707,7 @@ function traceNow(target) {
       p.append(document.createTextNode("File "), el("code", null, leaf.file), document.createTextNode(". " + ((leaf.meta && leaf.meta.Description) || "")));
       parts.push(p);
       for (const st of leaf.steps || []) {
-        if (st.name !== "datasim::Sql") continue;
+        if (!stepIs(st, "Sql")) continue;
         for (const s of st.statements || []) {
           const pre = el("pre");
           pre.append(el("code", null, s));

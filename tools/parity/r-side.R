@@ -12,7 +12,7 @@ suppressMessages({
   if (file.exists("DESCRIPTION") && requireNamespace("pkgload", quietly = TRUE)) {
     pkgload::load_all(".", quiet = TRUE, export_all = FALSE)
   } else {
-    library(datasim)
+    library(sim.data)
   }
 })
 

@@ -4,12 +4,12 @@ Every outside host this project depends on, and why. Each line below was checked
 
 ## Site at runtime
 
-The pages at https://jwildfire.github.io/datasim/ load only files from the same site, including `site/data/*.json`. DuckDB-Wasm, the table viewer and all styles are vendored (see `site/vendor/README.md`). No analytics, cookies, outside fonts or forms.
+The pages at https://jwildfire.github.io/sim.data/ load only files from the same site, including `site/data/*.json`. DuckDB-Wasm, the table viewer and all styles are vendored (see `site/vendor/README.md`). No analytics, cookies, outside fonts or forms.
 
 - Content security policy: each page sets one in a `<meta>` tag that allows connections to the site itself only (`connect-src 'self'`). It binds the page's own scripts. It may not bind the dedicated worker DuckDB-Wasm runs in: a worker loaded from the site's own address takes its policy from its own response headers, and GitHub Pages sends no policy header. In a test of the Demo page served from a local server without a policy header, a second DuckDB connection opened in the page without `enable_external_access = false` did send a request to https://example.com/ from its worker: the browser reported a CORS error for that request, not a policy violation, so the request was made.
 - DuckDB-Wasm can read `https://` URLs by itself, without any extension. So external access is switched off inside DuckDB itself: before any workflow SQL runs, the Demo page's connection runs `SET autoinstall_known_extensions = false`, `SET autoload_known_extensions = false`, `SET enable_external_access = false` and then `SET lock_configuration = true`, so no later statement can change them. With these, `SELECT * FROM read_csv('https://example.com/')` on the Demo page's DuckDB stops with "Permission Error: Cannot access file "https://example.com/" - file system operations are disabled by configuration", and no request is made. `tools/check-site.sh` fails if a site script, or the unserved early check page in `tools/dev-check/`, opens a DuckDB connection without these four statements.
 - DuckDB extensions are never fetched, so extensions.duckdb.org is never contacted.
-- Links to https://github.com/jwildfire/datasim (the source) are ordinary links; nothing is fetched until a visitor follows one.
+- Links to https://github.com/jwildfire/sim.data (the source) are ordinary links; nothing is fetched until a visitor follows one.
 - The link-share image address is in each page's tags. Only a service that shows a link preview requests it, never the page itself.
 
 ## Vendored browser files
