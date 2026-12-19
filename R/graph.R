@@ -3,7 +3,7 @@
 #' Describes every workflow in a form that converts directly to JSON, for a
 #' page that draws the workflows and how they fit together.
 #'
-#' @param workflows A `datasim_workflows` object from [ds_workflows()].
+#' @param workflows A `sim_data_workflows` object from [ds_workflows()].
 #' @return A list with
 #'   * `nodes`: one entry per workflow: `id`, `level`, `description`,
 #'     `reads`, `appends`, `creates`, `calls` (the ids), `table` (for a leaf:
@@ -24,7 +24,7 @@ ds_graph <- function(workflows = ds_workflows()) {
     steps <- lapply(seq_along(w$steps), function(i) {
       st <- w$steps[[i]]
       p <- st$params %||% list()
-      kind <- sub("^datasim::", "", st$name)
+      kind <- sub("^sim\\.data::", "", st$name)
       out <- list(name = st$output %||% paste0("step", i), kind = kind, when = sql_text(p$when) %||% NA_character_)
       if (kind == "Sql") {
         out$sql <- sql_text(p$sql)
@@ -59,7 +59,7 @@ ds_graph <- function(workflows = ds_workflows()) {
   for (id in names(workflows$workflows)) {
     w <- workflows$workflows[[id]]
     for (st in w$steps) {
-      if (!identical(st$name, "datasim::Call")) next
+      if (!identical(st$name, "sim.data::Call")) next
       cp <- call_params(st$params)
       # The Call's own `from` (a table to join) would clash with the edge's `from`.
       names(cp)[names(cp) == "from"] <- "from_table"
@@ -98,7 +98,7 @@ call_params <- function(p) {
 #' workflows.
 #'
 #' @param path File to write. With `NULL` nothing is written.
-#' @param workflows A `datasim_workflows` object from [ds_workflows()].
+#' @param workflows A `sim_data_workflows` object from [ds_workflows()].
 #' @return The JSON text, invisibly.
 #' @export
 #' @examples

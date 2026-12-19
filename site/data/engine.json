@@ -1,6 +1,6 @@
 {
   "format": "datasim-engine/1",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "root": "study",
   "params": {
     "study_id": {
@@ -94,8 +94,8 @@
       "description": "Chance that a dosed participant who leaves early or dies starts new anticancer therapy before leaving."
     }
   },
-  "macros": "-- datasim random-draw macros.\n--\n-- Every draw is a pure function of the run seed, an event id and a draw\n-- name. The seed is the only substitution: an engine replaces the token\n-- {{seed}} with the seed as text before running this file. Nothing else in\n-- this file is templated.\n--\n-- Portable SQL: these macros use only md5_number_lower, a shift, a division\n-- by 2^53, addition and multiplication, so DuckDB on any platform (native or\n-- WebAssembly) returns the same doubles in any row order.\n\n-- u: a uniform draw in [0, 1).\nCREATE OR REPLACE MACRO u(ds_id, ds_draw) AS\n  (md5_number_lower('{{seed}}' || '|' || CAST(ds_id AS VARCHAR) || '|' || CAST(ds_draw AS VARCHAR)) >> 11)\n  / 9007199254740992.0;\n\n-- u_int: an integer from lo to hi, both inclusive. NULL when hi < lo.\nCREATE OR REPLACE MACRO u_int(ds_id, ds_draw, ds_lo, ds_hi) AS\n  CASE WHEN ds_hi >= ds_lo\n       THEN CAST(ds_lo + floor(u(ds_id, ds_draw) * (ds_hi - ds_lo + 1)) AS INTEGER) END;\n\n-- u_norm: an approximately normal draw (Irwin-Hall: the sum of twelve\n-- uniforms minus six), scaled to the given mean and standard deviation.\nCREATE OR REPLACE MACRO u_norm(ds_id, ds_draw, ds_mean, ds_sd) AS\n  ds_mean + ds_sd * (\n      u(ds_id, CAST(ds_draw AS VARCHAR) || '#1')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#2')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#3')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#4')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#5')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#6')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#7')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#8')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#9')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#10')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#11')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#12')\n    - 6.0);\n\n-- u_date: a date from d0 to d1, both inclusive. NULL when d1 < d0.\nCREATE OR REPLACE MACRO u_date(ds_id, ds_draw, ds_d0, ds_d1) AS\n  CAST(CAST(ds_d0 AS DATE)\n       + u_int(ds_id, ds_draw, 0, CAST(datediff('day', CAST(ds_d0 AS DATE), CAST(ds_d1 AS DATE)) AS INTEGER))\n       AS DATE);",
-  "macro_statements": ["-- datasim random-draw macros.\n--\n-- Every draw is a pure function of the run seed, an event id and a draw\n-- name. The seed is the only substitution: an engine replaces the token\n-- {{seed}} with the seed as text before running this file. Nothing else in\n-- this file is templated.\n--\n-- Portable SQL: these macros use only md5_number_lower, a shift, a division\n-- by 2^53, addition and multiplication, so DuckDB on any platform (native or\n-- WebAssembly) returns the same doubles in any row order.\n\n-- u: a uniform draw in [0, 1).\nCREATE OR REPLACE MACRO u(ds_id, ds_draw) AS\n  (md5_number_lower('{{seed}}' || '|' || CAST(ds_id AS VARCHAR) || '|' || CAST(ds_draw AS VARCHAR)) >> 11)\n  / 9007199254740992.0", "-- u_int: an integer from lo to hi, both inclusive. NULL when hi < lo.\nCREATE OR REPLACE MACRO u_int(ds_id, ds_draw, ds_lo, ds_hi) AS\n  CASE WHEN ds_hi >= ds_lo\n       THEN CAST(ds_lo + floor(u(ds_id, ds_draw) * (ds_hi - ds_lo + 1)) AS INTEGER) END", "-- u_norm: an approximately normal draw (Irwin-Hall: the sum of twelve\n-- uniforms minus six), scaled to the given mean and standard deviation.\nCREATE OR REPLACE MACRO u_norm(ds_id, ds_draw, ds_mean, ds_sd) AS\n  ds_mean + ds_sd * (\n      u(ds_id, CAST(ds_draw AS VARCHAR) || '#1')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#2')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#3')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#4')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#5')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#6')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#7')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#8')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#9')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#10')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#11')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#12')\n    - 6.0)", "-- u_date: a date from d0 to d1, both inclusive. NULL when d1 < d0.\nCREATE OR REPLACE MACRO u_date(ds_id, ds_draw, ds_d0, ds_d1) AS\n  CAST(CAST(ds_d0 AS DATE)\n       + u_int(ds_id, ds_draw, 0, CAST(datediff('day', CAST(ds_d0 AS DATE), CAST(ds_d1 AS DATE)) AS INTEGER))\n       AS DATE)"],
+  "macros": "-- sim.data random-draw macros.\n--\n-- Every draw is a pure function of the run seed, an event id and a draw\n-- name. The seed is the only substitution: an engine replaces the token\n-- {{seed}} with the seed as text before running this file. Nothing else in\n-- this file is templated.\n--\n-- Portable SQL: these macros use only md5_number_lower, a shift, a division\n-- by 2^53, addition and multiplication, so DuckDB on any platform (native or\n-- WebAssembly) returns the same doubles in any row order.\n\n-- u: a uniform draw in [0, 1).\nCREATE OR REPLACE MACRO u(ds_id, ds_draw) AS\n  (md5_number_lower('{{seed}}' || '|' || CAST(ds_id AS VARCHAR) || '|' || CAST(ds_draw AS VARCHAR)) >> 11)\n  / 9007199254740992.0;\n\n-- u_int: an integer from lo to hi, both inclusive. NULL when hi < lo.\nCREATE OR REPLACE MACRO u_int(ds_id, ds_draw, ds_lo, ds_hi) AS\n  CASE WHEN ds_hi >= ds_lo\n       THEN CAST(ds_lo + floor(u(ds_id, ds_draw) * (ds_hi - ds_lo + 1)) AS INTEGER) END;\n\n-- u_norm: an approximately normal draw (Irwin-Hall: the sum of twelve\n-- uniforms minus six), scaled to the given mean and standard deviation.\nCREATE OR REPLACE MACRO u_norm(ds_id, ds_draw, ds_mean, ds_sd) AS\n  ds_mean + ds_sd * (\n      u(ds_id, CAST(ds_draw AS VARCHAR) || '#1')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#2')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#3')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#4')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#5')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#6')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#7')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#8')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#9')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#10')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#11')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#12')\n    - 6.0);\n\n-- u_date: a date from d0 to d1, both inclusive. NULL when d1 < d0.\nCREATE OR REPLACE MACRO u_date(ds_id, ds_draw, ds_d0, ds_d1) AS\n  CAST(CAST(ds_d0 AS DATE)\n       + u_int(ds_id, ds_draw, 0, CAST(datediff('day', CAST(ds_d0 AS DATE), CAST(ds_d1 AS DATE)) AS INTEGER))\n       AS DATE);",
+  "macro_statements": ["-- sim.data random-draw macros.\n--\n-- Every draw is a pure function of the run seed, an event id and a draw\n-- name. The seed is the only substitution: an engine replaces the token\n-- {{seed}} with the seed as text before running this file. Nothing else in\n-- this file is templated.\n--\n-- Portable SQL: these macros use only md5_number_lower, a shift, a division\n-- by 2^53, addition and multiplication, so DuckDB on any platform (native or\n-- WebAssembly) returns the same doubles in any row order.\n\n-- u: a uniform draw in [0, 1).\nCREATE OR REPLACE MACRO u(ds_id, ds_draw) AS\n  (md5_number_lower('{{seed}}' || '|' || CAST(ds_id AS VARCHAR) || '|' || CAST(ds_draw AS VARCHAR)) >> 11)\n  / 9007199254740992.0", "-- u_int: an integer from lo to hi, both inclusive. NULL when hi < lo.\nCREATE OR REPLACE MACRO u_int(ds_id, ds_draw, ds_lo, ds_hi) AS\n  CASE WHEN ds_hi >= ds_lo\n       THEN CAST(ds_lo + floor(u(ds_id, ds_draw) * (ds_hi - ds_lo + 1)) AS INTEGER) END", "-- u_norm: an approximately normal draw (Irwin-Hall: the sum of twelve\n-- uniforms minus six), scaled to the given mean and standard deviation.\nCREATE OR REPLACE MACRO u_norm(ds_id, ds_draw, ds_mean, ds_sd) AS\n  ds_mean + ds_sd * (\n      u(ds_id, CAST(ds_draw AS VARCHAR) || '#1')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#2')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#3')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#4')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#5')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#6')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#7')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#8')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#9')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#10')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#11')\n    + u(ds_id, CAST(ds_draw AS VARCHAR) || '#12')\n    - 6.0)", "-- u_date: a date from d0 to d1, both inclusive. NULL when d1 < d0.\nCREATE OR REPLACE MACRO u_date(ds_id, ds_draw, ds_d0, ds_d1) AS\n  CAST(CAST(ds_d0 AS DATE)\n       + u_int(ds_id, ds_draw, 0, CAST(datediff('day', CAST(ds_d0 AS DATE), CAST(ds_d1 AS DATE)) AS INTEGER))\n       AS DATE)"],
   "tables": [
     {
       "name": "raw_ae",
@@ -2689,14 +2689,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "ae_record",
           "params": {
             "workflow": "raw_ae"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "conmed_records",
           "params": {
             "workflow": "raw_conmeds",
@@ -2711,7 +2711,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "ae_entry",
           "params": {
             "workflow": "data_entry",
@@ -2741,7 +2741,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "adverse_event_list",
           "params": {
             "workflow": "adverse_event",
@@ -2771,7 +2771,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "anticancer_records",
           "params": {
             "workflow": "raw_anticancer",
@@ -2799,14 +2799,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "entry_record",
           "params": {
             "workflow": "raw_dataent"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "change_records",
           "params": {
             "workflow": "raw_datachg",
@@ -2820,7 +2820,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "first_query",
           "params": {
             "workflow": "data_query",
@@ -2851,14 +2851,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "query_record",
           "params": {
             "workflow": "raw_query"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "requery",
           "params": {
             "workflow": "data_query",
@@ -2889,14 +2889,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "death_record",
           "params": {
             "workflow": "raw_death"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "fatal_adverse_event",
           "params": {
             "workflow": "raw_ae",
@@ -2911,7 +2911,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "fatal_ae_entry",
           "params": {
             "workflow": "data_entry",
@@ -2942,7 +2942,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "deviation_slots",
           "params": {
             "workflow": "raw_pd",
@@ -2958,7 +2958,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "eligibility_deviation",
           "params": {
             "workflow": "raw_pd",
@@ -2989,14 +2989,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "enroll_record",
           "params": {
             "workflow": "raw_enroll"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "randomization_record",
           "params": {
             "workflow": "raw_randomization",
@@ -3025,7 +3025,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "lab_results",
           "params": {
             "workflow": "raw_lb",
@@ -3053,7 +3053,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "criteria",
           "params": {
             "workflow": "raw_ie",
@@ -3068,7 +3068,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "baseline_scan",
           "params": {
             "workflow": "raw_baseline",
@@ -3095,14 +3095,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "study_end_record",
           "params": {
             "workflow": "raw_studcomp"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "consent_withdrawal",
           "params": {
             "workflow": "raw_consents",
@@ -3115,7 +3115,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "death_event",
           "params": {
             "workflow": "death",
@@ -3143,7 +3143,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "treatment_end_record",
           "params": {
             "workflow": "raw_sdrgcomp"
@@ -3165,7 +3165,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "visit_record",
           "params": {
             "workflow": "raw_visit",
@@ -3176,7 +3176,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "lab_panel_run",
           "params": {
             "workflow": "lab_panel",
@@ -3190,7 +3190,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "vital_signs",
           "params": {
             "workflow": "raw_vs",
@@ -3202,7 +3202,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "pk_samples_taken",
           "params": {
             "workflow": "raw_pk",
@@ -3217,7 +3217,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "response",
           "params": {
             "workflow": "raw_overallresponse",
@@ -3229,7 +3229,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "form_entries",
           "params": {
             "workflow": "data_entry",
@@ -3244,7 +3244,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "treatment_completed",
           "params": {
             "workflow": "treatment_end",
@@ -3272,7 +3272,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "visits",
           "params": {
             "workflow": "visit",
@@ -3301,7 +3301,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_ae BY NAME\nSELECT\n  a.studyid, a.subjid,\n  CASE WHEN a.aetoxgr >= 4 THEN 'Y'\n       WHEN a.aetoxgr = 3 AND u(a.event_id, 'serious') < 0.3 THEN 'Y'\n       WHEN a.aetoxgr = 2 AND u(a.event_id, 'serious') < 0.1 THEN 'Y'\n       WHEN a.aetoxgr = 1 AND u(a.event_id, 'serious') < 0.03 THEN 'Y'\n       ELSE 'N' END AS aeser,\n  a.mdrpt_nsv, a.mdrsoc_nsv, a.aetoxgr, a.aeongo, a.aerel, a.mincreated_dts,\n  a.aest_dt, a.aeen_dt, a.event_id, a.entered_dt\nFROM (\n  SELECT\n    ev.study_id AS studyid,\n    ev.subjid,\n    t.term AS mdrpt_nsv,\n    t.soc AS mdrsoc_nsv,\n    CASE WHEN t.fatal_n IS NOT NULL THEN 5\n         WHEN u(ev.event_id, 'grade') < 0.45 THEN 1\n         WHEN u(ev.event_id, 'grade') < 0.75 THEN 2\n         WHEN u(ev.event_id, 'grade') < 0.90 THEN 3\n         ELSE 4 END AS aetoxgr,\n    CASE WHEN t.fatal_n IS NOT NULL THEN 'N'\n         WHEN ev.event_dt + u_int(ev.event_id, 'duration', 1, 30) > ev.end_dt\n              AND ev.end_reason <> 'death'\n         THEN 'Y' ELSE 'N' END AS aeongo,\n    CASE WHEN ev.first_dose_dt IS NULL OR ev.event_dt < ev.first_dose_dt THEN 'N'\n         WHEN u(ev.event_id, 'related') < 0.5 THEN 'Y' ELSE 'N' END AS aerel,\n    CAST(ev.event_dt + ev.entry_lag AS TIMESTAMP) AS mincreated_dts,\n    ev.event_dt AS aest_dt,\n    CASE WHEN t.fatal_n IS NOT NULL THEN ev.end_dt\n         WHEN ev.event_dt + u_int(ev.event_id, 'duration', 1, 30) <= ev.end_dt\n           THEN ev.event_dt + u_int(ev.event_id, 'duration', 1, 30)\n         WHEN ev.end_reason = 'death' THEN ev.end_dt\n    END AS aeen_dt,\n    ev.event_id,\n    ev.event_dt + ev.entry_lag AS entered_dt\n  FROM ev\n  JOIN ae_terms t ON t.term_n = ev.ae_term_n\n) a"
@@ -3324,7 +3324,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_anticancer BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  CASE WHEN u(ev.event_id, 'therapy') < 0.5 THEN 'RADIOTHERAPY' ELSE 'OTHER CHEMOTHERAPY' END AS cmtrt,\n  ev.event_dt AS cmst_dt,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3347,7 +3347,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_baseline BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.event_dt AS scan_dt,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3370,7 +3370,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_conmeds BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  CASE WHEN u(ev.event_id, 'cmtrt') < 0.5 THEN t.cm1 ELSE t.cm2 END AS cmtrt,\n  t.term AS cmindc,\n  ev.event_dt AS cmst_dt,\n  CASE WHEN ev.event_dt + u_int(ev.event_id, 'cm_days', 1, 14) <= ev.end_dt\n         THEN ev.event_dt + u_int(ev.event_id, 'cm_days', 1, 14)\n       WHEN ev.end_reason = 'death' THEN ev.end_dt\n  END AS cmen_dt,\n  ev.event_id,\n  greatest(ev.ae_entered_dt, ev.event_dt + ev.entry_lag) AS entered_dt\nFROM ev\nJOIN ae_terms t ON t.term_n = ev.ae_term_n"
@@ -3393,7 +3393,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_consents BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.event_dt AS cons_dt,\n  'WITHDRAWAL OF CONSENT' AS constype,\n  'MAIN STUDY CONSENT' AS conscat,\n  ev.event_id,\n  greatest(ev.event_dt + ev.entry_lag,\n           (SELECT s.entered_dt FROM raw_studcomp s WHERE s.event_id = ev.parent_id)) AS entered_dt\nFROM ev"
@@ -3416,7 +3416,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_datachg BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid || '-XXXX' AS subjectname,\n  ev.visnam,\n  ev.form,\n  ev.field,\n  ev.activity_dt AS visit_date,\n  CAST(greatest(0, least(\n    CASE WHEN u(ev.event_id, 'n_changes') < 0.70 THEN 0\n         WHEN u(ev.event_id, 'n_changes') < 0.88 THEN 1\n         WHEN u(ev.event_id, 'n_changes') < 0.96 THEN 2\n         ELSE 3 END,\n    floor(CAST(ev.study_end_dt - ev.event_dt AS DOUBLE)\n          / u_int(ev.event_id, 'chg_gap', 1, 14))\n  )) AS INTEGER) AS n_changes,\n  u_int(ev.event_id, 'chg_gap', 1, 14) AS chg_gap,\n  ev.event_id,\n  ev.event_dt AS entered_dt\nFROM ev"
@@ -3439,7 +3439,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_dataent BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid || '-XXXX' AS subjectname,\n  ev.visnam,\n  ev.form,\n  ev.activity_dt AS visit_date,\n  CAST(ev.event_dt - ev.activity_dt AS INTEGER) AS data_entry_lag,\n  ev.event_id,\n  ev.event_dt AS entered_dt\nFROM ev"
@@ -3462,7 +3462,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_death BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.event_dt AS death_dt,\n  CASE WHEN NOT EXISTS (\n              SELECT 1 FROM raw_overallresponse r\n              WHERE r.subjid = ev.subjid AND r.ovrlresp = 'PD' AND r.rs_dt <= ev.event_dt)\n         THEN CASE WHEN u(ev.event_id, 'cause') < 0.55 THEN 'Adverse Event'\n                   WHEN u(ev.event_id, 'cause') < 0.80 THEN 'Not related to disease'\n                   ELSE 'Related to long-term follow-up and not related to study drug' END\n       WHEN u(ev.event_id, 'cause') < 0.40 THEN 'Progressive Disease'\n       WHEN u(ev.event_id, 'cause') < 0.65 THEN 'Adverse Event'\n       WHEN u(ev.event_id, 'cause') < 0.80 THEN 'Disease Recurrence'\n       WHEN u(ev.event_id, 'cause') < 0.90 THEN 'Not related to disease'\n       ELSE 'Related to long-term follow-up and not related to study drug' END AS deathcls,\n  ev.event_id,\n  greatest(ev.event_dt + ev.entry_lag,\n           (SELECT s.entered_dt FROM raw_studcomp s WHERE s.event_id = ev.parent_id)) AS entered_dt\nFROM ev"
@@ -3485,7 +3485,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_enroll BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.invid,\n  ev.country,\n  ev.subjid,\n  ev.study_id || '-' || ev.subjid AS subjectid,\n  CASE WHEN ev.enrolled THEN 'Y' ELSE 'N' END AS enrollyn,\n  ev.event_dt AS enroll_dt,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3508,7 +3508,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_ie BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  'A1' AS tiver,\n  ev.ietestcd,\n  ev.ietest,\n  CASE WHEN (ev.iecat = 'Inclusion') = ev.ie_met THEN 'Yes' ELSE 'No' END AS ieorres,\n  ev.iecat,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3531,7 +3531,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_lb BY NAME\nSELECT\n  r.studyid, r.subjid, r.visnam, r.lb_dt, r.battrnam, r.lbtstnam,\n  r.value AS lbresn,\n  r.lb_unit AS lbresu,\n  r.lb_lo AS lbnrlo,\n  r.lb_hi AS lbnrhi,\n  CAST(CASE\n    WHEN r.lb_from IS NULL THEN r.b_grade\n    WHEN r.lb_side = 'L' AND r.value < r.lb_lo\n      THEN least(4, 1 + CAST(floor(greatest(0, (r.lb_lo - r.value) / (r.lb_hi - r.lb_lo) - 0.1) / 0.3) AS INTEGER))\n    WHEN r.lb_side = 'H' AND r.value > r.lb_hi\n      THEN least(4, 1 + CAST(floor(greatest(0, (r.value - r.lb_hi) / (r.lb_hi - r.lb_lo) - 0.1) / 0.3) AS INTEGER))\n    ELSE 0 END AS VARCHAR) AS toxgrg_nsv,\n  r.event_id,\n  r.entered_dt\nFROM (\n  -- The reported result: the measured one, or the derived one,\n  -- rounded down so that parts never add up to more than the whole.\n  SELECT v.*,\n    CASE WHEN v.lb_from IS NULL THEN v.b_value\n         ELSE floor(least(v.lb_max, greatest(v.lb_min,\n                v.b_value * (v.lb_ratio_lo + (v.lb_ratio_hi - v.lb_ratio_lo) * u(v.event_id, 'lb_ratio'))))\n                * pow(10, v.lb_dec)) / pow(10, v.lb_dec) END AS value\n  FROM (\n    -- The measured result of the base test (the row's own test, or\n    -- lb_from), drawn on the base test's event id.\n    SELECT g.*,\n      round(CASE\n        WHEN g.b_grade = 0\n          THEN greatest(g.b_lo, least(g.b_hi,\n                 u_norm(g.draw_id, 'lb_value', (g.b_lo + g.b_hi) / 2, (g.b_hi - g.b_lo) / 6)))\n        WHEN g.b_side = 'H'\n          THEN least(g.b_max,\n                 g.b_hi + (g.b_hi - g.b_lo) * (0.1 + 0.3 * (g.b_grade - 1) + 0.3 * u(g.draw_id, 'lb_value')))\n        ELSE greatest(g.b_min,\n               g.b_lo - (g.b_hi - g.b_lo) * (0.1 + 0.3 * (g.b_grade - 1) + 0.3 * u(g.draw_id, 'lb_value')))\n      END, g.b_dec) AS b_value\n    FROM (\n      SELECT d.*,\n        CASE WHEN u(d.draw_id, 'lb_grade') < 0.96 THEN 0\n             WHEN u(d.draw_id, 'lb_grade') < 0.985 THEN 1\n             WHEN u(d.draw_id, 'lb_grade') < 0.995 THEN 2\n             WHEN u(d.draw_id, 'lb_grade') < 0.999 THEN 3\n             ELSE 4 END AS b_grade\n      FROM (\n        SELECT\n          ev.study_id AS studyid,\n          ev.subjid,\n          ev.visnam,\n          ev.event_dt AS lb_dt,\n          ev.battrnam, ev.lbtstnam, ev.lb_unit, ev.lb_lo, ev.lb_hi, ev.lb_side, ev.lb_dec, ev.lb_min, ev.lb_max,\n          ev.lb_from, ev.lb_ratio_lo, ev.lb_ratio_hi,\n          b.lb_lo AS b_lo, b.lb_hi AS b_hi, b.lb_side AS b_side, b.lb_dec AS b_dec,\n          b.lb_min AS b_min, b.lb_max AS b_max,\n          CASE WHEN ev.lb_from IS NULL THEN ev.event_id\n               ELSE ev.parent_id || '/lab:' || CAST(ev.lb_from AS VARCHAR) END AS draw_id,\n          ev.event_id,\n          ev.event_dt + ev.entry_lag AS entered_dt\n        FROM ev\n        JOIN lab_tests b ON b.lb_test_n = coalesce(ev.lb_from, ev.lb_test_n)\n      ) d\n    ) g\n  ) v\n) r"
@@ -3554,7 +3554,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_overallresponse BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.visnam AS foldername,\n  CASE WHEN EXISTS (\n         SELECT 1 FROM visit_plan p\n         JOIN visit_forms f ON f.form_visit = p.visnam AND f.form = 'RS'\n         WHERE p.visit_n < ev.visit_n\n           AND ev.first_dose_dt + p.visit_gaps * CAST(ev.visit_gap_days AS INTEGER)\n               <= least(ev.end_dt, ev.study_end_dt)\n           AND u(ev.parent_id || '/visit:' || CAST(p.visit_n AS VARCHAR), 'response') >= 0.75\n           AND u(ev.parent_id || '/visit:' || CAST(p.visit_n AS VARCHAR), 'response') < 0.95)\n       THEN 'PD'\n       WHEN u(ev.event_id, 'response') < 0.05 THEN 'CR'\n       WHEN u(ev.event_id, 'response') < 0.30 THEN 'PR'\n       WHEN u(ev.event_id, 'response') < 0.75 THEN 'SD'\n       WHEN u(ev.event_id, 'response') < 0.95 THEN 'PD'\n       ELSE 'NE' END AS ovrlresp,\n  ev.event_dt AS rs_dt,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3577,7 +3577,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_pd BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid AS subjectenrollmentnumber,\n  CASE WHEN ev.pd_category IN ('Inclusion Criteria', 'Exclusion Criteria') THEN 'Yes'\n       WHEN u(ev.event_id, 'important') < 0.5 THEN 'Yes'\n       ELSE 'No' END AS deemedimportant,\n  ev.pd_category AS crocategory,\n  ev.pd_description AS description,\n  CAST(ev.event_dt AS TIMESTAMP) AS deviationdate,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3600,7 +3600,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_pk BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.visnam AS foldername,\n  ev.event_dt AS pkdat,\n  ev.pktpt,\n  CASE WHEN u(ev.event_id, 'pk_done') < 0.95 THEN 'Yes' ELSE 'No' END AS pkperf,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3623,7 +3623,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_query BY NAME\nSELECT\n  q.studyid, q.subjectname, q.visnam, q.form, q.query_seq,\n  'Closed' AS querystatus,\n  CAST(q.closed_dt - q.created AS INTEGER) AS queryage,\n  q.created, q.answered_dt, q.closed_dt, q.event_id, q.created AS entered_dt\nFROM (\n  SELECT\n    ev.study_id AS studyid,\n    ev.subjid || '-XXXX' AS subjectname,\n    ev.visnam,\n    ev.form,\n    ev.query_n AS query_seq,\n    ev.event_dt AS created,\n    ev.event_dt + ev.answer_days AS answered_dt,\n    ev.event_dt + ev.answer_days + ev.close_days AS closed_dt,\n    ev.event_id\n  FROM ev\n) q"
@@ -3646,7 +3646,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_randomization BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.invid,\n  ev.country,\n  ev.subjid,\n  ev.event_dt AS rgmn_dt,\n  'Randomized' AS status,\n  CASE WHEN u(ev.event_id, 'arm') < 0.5 THEN 'Arm A' ELSE 'Arm B' END AS arm,\n  ev.event_id,\n  greatest(ev.enroll_entered_dt, ev.event_dt + ev.entry_lag) AS entered_dt\nFROM ev"
@@ -3669,7 +3669,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_sdrgcomp BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  CASE WHEN ev.end_detail = '' THEN 'Y' ELSE 'N' END AS sdrgyn,\n  ev.end_detail AS sdrgreas,\n  'Treatment' AS phase,\n  ev.event_dt AS sdrgend_dt,\n  CAST(ev.event_dt + ev.entry_lag AS TIMESTAMP) AS mincreated_dts,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3692,7 +3692,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_site BY NAME\nSELECT\n  ev.study_id AS protocol,\n  ev.invid AS pi_number,\n  CASE u_int(ev.event_id, 'pi_first_name', 1, 3)\n    WHEN 1 THEN 'John' WHEN 2 THEN 'Joanne' ELSE 'Fred' END AS pi_first_name,\n  CASE u_int(ev.event_id, 'pi_last_name', 1, 3)\n    WHEN 1 THEN 'Doe' WHEN 2 THEN 'Deer' ELSE 'Smith' END AS pi_last_name,\n  'Closed' AS site_status,\n  ev.site_active_dt,\n  g.city,\n  g.state,\n  g.country,\n  ev.event_id,\n  ev.site_active_dt AS entered_dt\nFROM ev\nJOIN geography g ON g.geo_n = ev.geo_n"
@@ -3715,7 +3715,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_studcomp BY NAME\nSELECT\n  c.*,\n  CAST(c.entered_dt AS TIMESTAMP) AS mincreated_dts\nFROM (\n  SELECT\n    ev.study_id AS studyid,\n    ev.invid,\n    ev.subjid,\n    CASE WHEN ev.end_detail = '' THEN 'Y' ELSE 'N' END AS compyn,\n    ev.end_detail AS compreas,\n    ev.event_dt AS compdt,\n    ev.event_id,\n    greatest(ev.event_dt + ev.entry_lag,\n             (SELECT max(d.entered_dt) FROM raw_sdrgcomp d WHERE d.subjid = ev.subjid)) AS entered_dt\n  FROM ev\n) c"
@@ -3738,7 +3738,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_study BY NAME\nSELECT\n  ev.study_id AS protocol_number,\n  CASE u_int(ev.event_id, 'nickname_word', 1, 3)\n    WHEN 1 THEN 'OAK' WHEN 2 THEN 'TREE' ELSE 'GROOVE' END\n    || '-' || CAST(u_int(ev.event_id, 'nickname_number', 1, 99) AS VARCHAR) AS nickname,\n  'Protocol Title ' || chr(64 + u_int(ev.event_id, 'title_letter', 1, 26)) AS protocol_title,\n  'Closed' AS status,\n  ev.n_sites AS num_plan_site,\n  CAST(round(ev.n_participants * (1 - ev.screen_fail_rate)) AS INTEGER) AS num_plan_subj,\n  CAST(NULL AS DATE) AS act_fpfv,\n  ev.start_dt AS est_fpfv,\n  CAST(ev.start_dt + to_months(ev.months) AS DATE) - 1 AS est_lplv,\n  CAST(ev.start_dt + to_months(ev.enroll_months) AS DATE) - 1 AS est_lpfv,\n  CAST(ev.start_dt + to_months(ev.months) AS DATE) + 29 AS db_lock_dt,\n  'Oncology' AS therapeutic_area,\n  CASE u_int(ev.event_id, 'indication', 1, 3)\n    WHEN 1 THEN 'Non-Small Cell Lung Cancer' WHEN 2 THEN 'Breast Cancer' ELSE 'Colorectal Cancer' END\n    AS protocol_indication,\n  'P' || CAST(u_int(ev.event_id, 'phase', 1, 4) AS VARCHAR) AS phase,\n  'Product Name ' || CAST(u_int(ev.event_id, 'product', 1, 50) AS VARCHAR) AS product,\n  ev.event_id,\n  ev.event_dt AS entered_dt\nFROM ev"
@@ -3761,7 +3761,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_subj BY NAME\nSELECT\n  s.*,\n  CAST(s.trt_end_dt - s.firstdosedate AS INTEGER) AS timeontreatment\nFROM (\n  SELECT\n    ev.study_id AS studyid,\n    ev.invid,\n    ev.country,\n    ev.subjid,\n    ev.subjid || '-XXXX' AS subject_nsv,\n    CASE WHEN ev.enrolled THEN 'Y' ELSE 'N' END AS enrollyn,\n    ev.enroll_dt AS enrolldt,\n    CAST(ev.end_dt - ev.enroll_dt AS INTEGER) AS timeonstudy,\n    ev.enroll_dt AS firstparticipantdate,\n    ev.first_dose_dt AS firstdosedate,\n    greatest(18, least(85, CAST(round(u_norm(ev.event_id, 'age', 62, 11)) AS INTEGER))) AS agerep,\n    CASE WHEN u(ev.event_id, 'sex') < 0.5 THEN 'M' ELSE 'F' END AS sex,\n    CASE WHEN ev.country = 'Japan'\n         THEN CASE WHEN u(ev.event_id, 'race') < 0.97 THEN 'Asian'\n                   WHEN u(ev.event_id, 'race') < 0.99 THEN 'White' ELSE 'Other' END\n         WHEN ev.country = 'UK'\n         THEN CASE WHEN u(ev.event_id, 'race') < 0.84 THEN 'White'\n                   WHEN u(ev.event_id, 'race') < 0.93 THEN 'Asian'\n                   WHEN u(ev.event_id, 'race') < 0.97 THEN 'Black' ELSE 'Other' END\n         ELSE CASE WHEN u(ev.event_id, 'race') < 0.70 THEN 'White'\n                   WHEN u(ev.event_id, 'race') < 0.84 THEN 'Black'\n                   WHEN u(ev.event_id, 'race') < 0.92 THEN 'Asian' ELSE 'Other' END\n    END AS race,\n    CAST(ev.screen_dt AS TIMESTAMP) AS mincreated_dts,\n    ev.end_dt,\n    CASE WHEN ev.first_dose_dt IS NOT NULL\n         THEN coalesce(\n                (SELECT max(d.sdrgend_dt) FROM raw_sdrgcomp d WHERE d.subjid = ev.subjid),\n                ev.end_dt)\n    END AS trt_end_dt,\n    ev.event_id,\n    ev.screen_dt AS entered_dt\n  FROM ev\n) s"
@@ -3784,7 +3784,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_visit BY NAME\nSELECT\n  ev.study_id AS studyid,\n  ev.subjid,\n  ev.invid,\n  ev.visnam AS foldername,\n  ev.visnam AS instancename,\n  ev.event_dt AS visit_dt,\n  ev.event_id,\n  ev.event_dt + ev.entry_lag AS entered_dt\nFROM ev"
@@ -3807,7 +3807,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "rows",
           "params": {
             "sql": "INSERT INTO raw_vs BY NAME\nSELECT\n  v.project, v.subjid, v.foldername, v.vs_dt, v.vsperf_std,\n  CASE WHEN v.done THEN round(v.wt, 1) END AS weight,\n  CASE WHEN v.done THEN round(v.ht, 1) END AS height,\n  CASE WHEN v.done THEN round(sqrt(v.ht * v.wt / 3600.0), 2) END AS bsaentry,\n  CASE WHEN v.done THEN v.sys END AS sysbp,\n  CASE WHEN v.done\n       THEN least(v.sys - 20, greatest(45, round(u_norm(v.event_id, 'diabp', 80, 10)))) END AS diabp,\n  CASE WHEN v.done THEN greatest(45, least(150, round(u_norm(v.event_id, 'pulse', 72, 12)))) END AS pulse,\n  CASE WHEN v.done THEN greatest(35.5, least(39.5, round(u_norm(v.event_id, 'temp', 36.8, 0.4), 1))) END AS temp,\n  CASE WHEN v.done THEN greatest(10, least(30, round(u_norm(v.event_id, 'resp', 16, 3)))) END AS resp,\n  v.event_id,\n  v.entered_dt\nFROM (\n  SELECT\n    ev.study_id AS project,\n    ev.subjid,\n    ev.visnam AS foldername,\n    ev.event_dt AS vs_dt,\n    u(ev.event_id, 'vs_done') >= 0.05 AS done,\n    CASE WHEN u(ev.event_id, 'vs_done') >= 0.05 THEN 'Y' ELSE 'N' END AS vsperf_std,\n    greatest(40.0, u_norm(ev.parent_id, 'weight_base', 75, 12) + u_norm(ev.event_id, 'weight', 0, 1.5)) AS wt,\n    greatest(140.0, u_norm(ev.parent_id, 'height', 170, 10)) AS ht,\n    greatest(85, least(200, round(u_norm(ev.event_id, 'sysbp', 125, 15)))) AS sys,\n    ev.event_id,\n    ev.event_dt + ev.entry_lag AS entered_dt\n  FROM ev\n) v"
@@ -3830,7 +3830,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "record",
           "params": {
             "workflow": "participant_record",
@@ -3860,7 +3860,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "screening_record",
           "params": {
             "workflow": "screening",
@@ -3871,7 +3871,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "enrollment_decision",
           "params": {
             "workflow": "enrollment",
@@ -3882,14 +3882,14 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "visits",
           "params": {
             "workflow": "visit_schedule"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "adverse_event_slots",
           "params": {
             "workflow": "adverse_events",
@@ -3897,7 +3897,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "protocol_deviations",
           "params": {
             "workflow": "deviations",
@@ -3908,7 +3908,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "new_anticancer_therapy",
           "params": {
             "workflow": "anticancer",
@@ -3916,7 +3916,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "end_of_treatment",
           "params": {
             "workflow": "treatment_end",
@@ -3930,7 +3930,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "end_of_study",
           "params": {
             "workflow": "study_end",
@@ -3944,7 +3944,7 @@
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "subject_record",
           "params": {
             "workflow": "raw_subj"
@@ -3966,14 +3966,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "site_record",
           "params": {
             "workflow": "raw_site"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "participants",
           "params": {
             "workflow": "participant",
@@ -4009,49 +4009,49 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "subj_view",
           "params": {
             "workflow": "snapshot_subj"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "ae_view",
           "params": {
             "workflow": "snapshot_ae"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "conmeds_view",
           "params": {
             "workflow": "snapshot_conmeds"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "study_view",
           "params": {
             "workflow": "snapshot_study"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "site_view",
           "params": {
             "workflow": "snapshot_site"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "datachg_view",
           "params": {
             "workflow": "snapshot_datachg"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "query_view",
           "params": {
             "workflow": "snapshot_query"
@@ -4074,7 +4074,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_ae AS\nSELECT a.* REPLACE (\n  CASE WHEN a.aeen_dt IS NULL OR a.aeen_dt > ev.as_of THEN 'Y' ELSE 'N' END AS aeongo,\n  CASE WHEN a.aeen_dt <= ev.as_of THEN a.aeen_dt END AS aeen_dt\n)\nFROM raw_ae a\nCROSS JOIN ev\nWHERE a.entered_dt <= ev.as_of"
@@ -4098,7 +4098,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_conmeds AS\nSELECT c.* REPLACE (\n  CASE WHEN c.cmen_dt <= ev.as_of THEN c.cmen_dt END AS cmen_dt\n)\nFROM raw_conmeds c\nCROSS JOIN ev\nWHERE c.entered_dt <= ev.as_of"
@@ -4122,7 +4122,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_datachg AS\nSELECT c.* REPLACE (\n  CAST(least(c.n_changes,\n             floor(CAST(ev.as_of - c.entered_dt AS DOUBLE) / c.chg_gap)) AS INTEGER) AS n_changes\n)\nFROM raw_datachg c\nCROSS JOIN ev\nWHERE c.entered_dt <= ev.as_of"
@@ -4146,7 +4146,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_query AS\nSELECT q.* REPLACE (\n  CASE WHEN q.closed_dt <= ev.as_of THEN 'Closed'\n       WHEN q.answered_dt <= ev.as_of THEN 'Answered'\n       ELSE 'Open' END AS querystatus,\n  CAST(least(ev.as_of, q.closed_dt) - q.created AS INTEGER) AS queryage,\n  CASE WHEN q.answered_dt <= ev.as_of THEN q.answered_dt END AS answered_dt,\n  CASE WHEN q.closed_dt <= ev.as_of THEN q.closed_dt END AS closed_dt\n)\nFROM raw_query q\nCROSS JOIN ev\nWHERE q.entered_dt <= ev.as_of"
@@ -4170,7 +4170,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_site AS\nSELECT t.* REPLACE (\n  CASE WHEN CAST(ev.start_dt + to_months(ev.months) AS DATE) - 1 < ev.as_of\n       THEN 'Closed' ELSE 'Active' END AS site_status\n)\nFROM raw_site t\nCROSS JOIN ev\nWHERE t.entered_dt <= ev.as_of"
@@ -4194,7 +4194,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_study AS\nSELECT t.* REPLACE (\n  CASE WHEN t.db_lock_dt < ev.as_of THEN 'Closed' ELSE 'Active' END AS status,\n  (SELECT min(s.firstparticipantdate) FROM out_raw_subj s) AS act_fpfv\n)\nFROM raw_study t\nCROSS JOIN ev\nWHERE t.entered_dt <= ev.as_of"
@@ -4218,7 +4218,7 @@
       },
       "steps": [
         {
-          "name": "datasim::Sql",
+          "name": "sim.data::Sql",
           "output": "view",
           "params": {
             "sql": "CREATE OR REPLACE TEMP VIEW out_raw_subj AS\nSELECT s.* REPLACE (\n  CASE WHEN s.enrolldt <= ev.as_of THEN s.enrollyn ELSE 'N' END AS enrollyn,\n  CASE WHEN s.enrolldt <= ev.as_of THEN s.enrolldt END AS enrolldt,\n  CASE WHEN s.enrolldt <= ev.as_of THEN s.firstparticipantdate END AS firstparticipantdate,\n  CASE WHEN s.firstdosedate <= ev.as_of THEN s.firstdosedate END AS firstdosedate,\n  CASE WHEN s.enrolldt <= ev.as_of\n       THEN CAST(CASE WHEN EXISTS (SELECT 1 FROM out_raw_studcomp c WHERE c.subjid = s.subjid)\n                      THEN least(ev.as_of, s.end_dt) ELSE ev.as_of END\n                 - s.enrolldt AS INTEGER) END AS timeonstudy,\n  CASE WHEN s.firstdosedate <= ev.as_of\n       THEN CAST(CASE WHEN EXISTS (SELECT 1 FROM out_raw_sdrgcomp d WHERE d.subjid = s.subjid)\n                      THEN least(ev.as_of, s.trt_end_dt) ELSE ev.as_of END\n                 - s.firstdosedate AS INTEGER) END AS timeontreatment\n)\nFROM raw_subj s\nCROSS JOIN ev\nWHERE s.entered_dt <= ev.as_of"
@@ -4334,14 +4334,14 @@
       },
       "steps": [
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "study_record",
           "params": {
             "workflow": "raw_study"
           }
         },
         {
-          "name": "datasim::Call",
+          "name": "sim.data::Call",
           "output": "sites",
           "params": {
             "workflow": "site",

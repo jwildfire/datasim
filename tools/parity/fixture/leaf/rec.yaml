@@ -16,7 +16,7 @@ table:
     - {name: note, type: VARCHAR}
     - {name: draw, type: DOUBLE}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |
@@ -24,7 +24,7 @@ steps:
         SELECT ev.parent_id AS parent, ev.event_type AS etype, ev.rep, ev.note,
                u(ev.event_id, 'draw') AS draw, ev.event_id, ev.event_dt AS entered_dt
         FROM ev
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: when_rows
     params:
       when: prob > 0.4

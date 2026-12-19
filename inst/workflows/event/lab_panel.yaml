@@ -9,7 +9,7 @@ meta:
   Appends: []
   Calls: [raw_lb]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: lab_results
     params:
       workflow: raw_lb

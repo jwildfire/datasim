@@ -10,11 +10,11 @@ meta:
   Appends: []
   Calls: [raw_studcomp, raw_consents, death]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: study_end_record
     params:
       workflow: raw_studcomp
-  - name: datasim::Call
+  - name: sim.data::Call
     output: consent_withdrawal
     params:
       workflow: raw_consents
@@ -24,7 +24,7 @@ steps:
         event_dt: ev.event_dt
         entry_lag: >-
           CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: death_event
     params:
       workflow: death

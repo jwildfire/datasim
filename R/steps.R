@@ -1,6 +1,6 @@
 #' Run SQL as a workflow step
 #'
-#' The first of the two step functions. 'workr' calls it as `datasim::Sql`
+#' The first of the two step functions. 'workr' calls it as `sim.data::Sql`
 #' from a workflow file. It runs inside [ds_run()], [ds_run_workflow()] or
 #' [ds_snapshot()] and takes the database connection from the active run.
 #' The view `ev` holds the events the workflow is running over.
@@ -15,7 +15,7 @@
 #' @return The number of rows the statements changed.
 #' @export
 Sql <- function(sql, when = NULL) {
-  frame <- ds_frame("datasim::Sql")
+  frame <- ds_frame("sim.data::Sql")
   step <- next_step(frame)
   run <- frame$run
   con <- run$con
@@ -46,7 +46,7 @@ Sql <- function(sql, when = NULL) {
 #' Call another workflow as a workflow step
 #'
 #' The second of the two step functions. 'workr' calls it as
-#' `datasim::Call`. It builds a table of events from the current events
+#' `sim.data::Call`. It builds a table of events from the current events
 #' (`ev`): each event row is joined with the rows of `from`, repeated
 #' `repeat` times, given a new id when `as` is set, filtered by `where` and
 #' extended with the `with` columns. Then the callee runs over that table.
@@ -54,7 +54,7 @@ Sql <- function(sql, when = NULL) {
 #' starts. When the table is empty the callee does not run.
 #'
 #' The exact SQL is described in the authoring guide shipped with the
-#' package (`system.file("workflows", "README.md", package = "datasim")`).
+#' package (`system.file("workflows", "README.md", package = "sim.data")`).
 #'
 #' @param workflow Id of the workflow to run.
 #' @param as Optional event type. When given, each row becomes a new event
@@ -83,7 +83,7 @@ Sql <- function(sql, when = NULL) {
 #' @export
 Call <- function(workflow, as = NULL, where = NULL, `repeat` = NULL, with = NULL,
                  from = NULL, key = NULL, when = NULL) {
-  frame <- ds_frame("datasim::Call")
+  frame <- ds_frame("sim.data::Call")
   step <- next_step(frame)
   run <- frame$run
   con <- run$con

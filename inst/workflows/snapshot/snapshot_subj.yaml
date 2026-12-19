@@ -12,7 +12,7 @@ meta:
   Calls: []
   Creates: [out_raw_subj]
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: view
     params:
       sql: |

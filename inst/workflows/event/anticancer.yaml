@@ -9,7 +9,7 @@ meta:
   Appends: []
   Calls: [raw_anticancer]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: anticancer_records
     params:
       workflow: raw_anticancer

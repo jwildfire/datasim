@@ -34,7 +34,7 @@ invisible(Sys.setlocale("LC_COLLATE", "C"))
 if (file.exists("DESCRIPTION") && requireNamespace("pkgload", quietly = TRUE)) {
   pkgload::load_all(".", quiet = TRUE, export_all = FALSE)
 } else {
-  library(datasim)
+  library(sim.data)
 }
 
 out_dir <- file.path("site", "data")
@@ -50,7 +50,7 @@ write_json <- function(x, file, pretty = TRUE) {
 
 `%||%` <- function(a, b) if (is.null(a)) b else a
 wfs <- ds_workflows()
-version <- as.character(utils::packageVersion("datasim"))
+version <- as.character(utils::packageVersion("sim.data"))
 
 # 1. graph.json -------------------------------------------------------------
 ds_graph_json(file.path(out_dir, "graph.json"), workflows = wfs)

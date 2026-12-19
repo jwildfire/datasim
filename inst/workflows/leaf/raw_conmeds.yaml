@@ -21,7 +21,7 @@ table:
     - {name: cmst_dt, type: DATE}
     - {name: cmen_dt, type: DATE, description: Blank in a snapshot dated before it.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

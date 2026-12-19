@@ -1,16 +1,16 @@
-# engine_json(wfs): what the JavaScript engine (site/engine/datasim-engine.mjs)
+# engine_json(wfs): what the JavaScript engine (site/engine/sim.data-engine.mjs)
 # needs to run a workflow set: every workflow (meta and steps), the declared
 # and reference tables, the draw macros, the root parameters and the package
 # version. Used by tools/build-site-data.R (for site/data/engine.json) and by
-# the parity check (for its fixture workflows). Needs the datasim package
+# the parity check (for its fixture workflows). Needs the sim.data package
 # loaded.
 
 engine_json <- function(wfs) {
   `%||%` <- function(a, b) if (is.null(a)) b else a
   # The text conversion and the SQL splitter of the R engine itself, so the
   # JavaScript engine runs exactly the same text.
-  sql_text <- getFromNamespace("sql_text", "datasim")
-  sql_split <- getFromNamespace("sql_split", "datasim")
+  sql_text <- getFromNamespace("sql_text", "sim.data")
+  sql_split <- getFromNamespace("sql_split", "sim.data")
 
   list_field <- function(x) I(as.character(unlist(x)))
   meta_json <- function(m) {
@@ -31,7 +31,7 @@ engine_json <- function(wfs) {
       }
     }
     out$params <- params
-    if (identical(st$name, "datasim::Sql")) {
+    if (identical(st$name, "sim.data::Sql")) {
       # The statements exactly as the R engine splits them, so the
       # JavaScript engine needs no SQL splitter.
       out$statements <- I(sql_split(sql_text(p$sql)))
@@ -66,7 +66,7 @@ engine_json <- function(wfs) {
     )
   }))
 
-  macros_file <- system.file("sql", "macros.sql", package = "datasim")
+  macros_file <- system.file("sql", "macros.sql", package = "sim.data")
   macros <- paste(readLines(macros_file, warn = FALSE), collapse = "\n")
 
   root <- names(wfs$workflows)[vapply(wfs$workflows, function(w) identical(w$level, "study"), logical(1))]
@@ -81,7 +81,7 @@ engine_json <- function(wfs) {
 
   list(
     format = "datasim-engine/1",
-    version = as.character(utils::packageVersion("datasim")),
+    version = as.character(utils::packageVersion("sim.data")),
     root = root,
     params = params,
     macros = macros,

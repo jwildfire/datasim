@@ -1,7 +1,7 @@
 ok_files <- function() {
   list(
     "study/study.yaml" = study_yaml(paste0(
-      "  - name: datasim::Call\n    output: go\n    params:\n      workflow: rec\n",
+      "  - name: sim.data::Call\n    output: go\n    params:\n      workflow: rec\n",
       "      with: {note: \"'x'\"}\n"
     ), calls = "[rec]"),
     "leaf/rec.yaml" = rec_leaf
@@ -14,7 +14,7 @@ expect_invalid <- function(files, pattern) {
 
 test_that("a valid set loads", {
   wf <- ds_workflows(write_workflows(ok_files()))
-  expect_s3_class(wf, "datasim_workflows")
+  expect_s3_class(wf, "sim_data_workflows")
   expect_setequal(names(wf$workflows), c("study", "rec"))
   expect_equal(names(wf$tables), "rec")
 })
@@ -74,8 +74,8 @@ test_that("parameters workr would rewrite are refused", {
 
 test_that("only Sql and Call steps with known parameters are allowed", {
   f <- ok_files()
-  f[["study/study.yaml"]] <- sub("datasim::Call", "base::print", f[["study/study.yaml"]], fixed = TRUE)
-  expect_invalid(f, "step must be datasim::Sql or datasim::Call")
+  f[["study/study.yaml"]] <- sub("sim.data::Call", "base::print", f[["study/study.yaml"]], fixed = TRUE)
+  expect_invalid(f, "step must be sim.data::Sql or sim.data::Call")
   f <- ok_files()
   f[["study/study.yaml"]] <- sub("workflow: rec\n", "workflow: rec\n      loop: 3\n",
                                  f[["study/study.yaml"]], fixed = TRUE)
@@ -102,7 +102,7 @@ test_that("unknown parameters and bad values are refused at run time", {
 test_that("only a table's leaf appends to it, and always BY NAME", {
   f <- ok_files()
   f[["study/study.yaml"]] <- study_yaml(paste0(
-    "  - name: datasim::Sql\n    output: go\n    params:\n",
+    "  - name: sim.data::Sql\n    output: go\n    params:\n",
     "      sql: INSERT INTO rec BY NAME SELECT ev.event_id, ev.event_dt AS entered_dt FROM ev\n"
   ), appends = "[rec]")
   expect_invalid(f, "study: appends to rec, which only its leaf rec may append to")

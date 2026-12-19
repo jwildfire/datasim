@@ -14,7 +14,7 @@ meta:
   Appends: []
   Calls: [data_entry, lab_panel, raw_overallresponse, raw_pk, raw_visit, raw_vs, treatment_end]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: visit_record
     params:
       workflow: raw_visit
@@ -22,7 +22,7 @@ steps:
         event_dt: ev.event_dt
         entry_lag: >-
           CAST(floor(u(ev.event_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: lab_panel_run
     params:
       workflow: lab_panel
@@ -35,7 +35,7 @@ steps:
         entry_lag: >-
           greatest(CAST(floor(u(ev.parent_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER),
                    CAST(floor(u(ev.parent_id, 'entry_lag_LB') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER))
-  - name: datasim::Call
+  - name: sim.data::Call
     output: vital_signs
     params:
       workflow: raw_vs
@@ -46,7 +46,7 @@ steps:
         entry_lag: >-
           greatest(CAST(floor(u(ev.event_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER),
                    CAST(floor(u(ev.event_id, 'entry_lag_VS') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER))
-  - name: datasim::Call
+  - name: sim.data::Call
     output: pk_samples_taken
     params:
       workflow: raw_pk
@@ -59,7 +59,7 @@ steps:
         entry_lag: >-
           greatest(CAST(floor(u(ev.parent_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER),
                    CAST(floor(u(ev.parent_id, 'entry_lag_PK') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER))
-  - name: datasim::Call
+  - name: sim.data::Call
     output: response
     params:
       workflow: raw_overallresponse
@@ -70,7 +70,7 @@ steps:
         entry_lag: >-
           greatest(CAST(floor(u(ev.event_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER),
                    CAST(floor(u(ev.event_id, 'entry_lag_RS') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER))
-  - name: datasim::Call
+  - name: sim.data::Call
     output: form_entries
     params:
       workflow: data_entry
@@ -85,7 +85,7 @@ steps:
             CAST(floor(u(ev.parent_id, 'entry_lag_VISIT') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER),
             CAST(floor(u(ev.parent_id, 'entry_lag_' || ev.form)
                        * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER))
-  - name: datasim::Call
+  - name: sim.data::Call
     output: treatment_completed
     params:
       workflow: treatment_end

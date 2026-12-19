@@ -19,7 +19,7 @@ table:
     - {name: description, type: VARCHAR, gsm: dvterm}
     - {name: deviationdate, type: TIMESTAMP, gsm: dvdtm}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

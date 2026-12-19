@@ -21,7 +21,7 @@ table:
     - {name: ovrlresp, type: VARCHAR}
     - {name: rs_dt, type: DATE}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

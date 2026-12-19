@@ -1,3 +1,17 @@
+# sim.data 0.2.0
+
+- Renamed from datasim to sim.data: the package (`library(sim.data)`,
+  `pak::pak("jwildfire/sim.data")`), its classes (`sim_data_run`,
+  `sim_data_workflows`) and the workflow step names (`sim.data::Sql`,
+  `sim.data::Call`). The exported functions keep their names.
+- The old step names `datasim::Sql` and `datasim::Call` are still accepted
+  in this release: `ds_workflows()` rewrites them to the new names with one
+  deprecation warning. They will be refused in a later release.
+- Outputs are unchanged: the same seed and parameters give the same rows as
+  datasim 0.1.0.
+- The site moved to <https://jwildfire.github.io/sim.data/> and the source
+  to <https://github.com/jwildfire/sim.data>.
+
 # datasim 0.1.1
 
 - Every page of the site now has a GitHub icon at the right of its header,

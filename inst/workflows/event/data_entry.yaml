@@ -11,11 +11,11 @@ meta:
   Appends: []
   Calls: [raw_dataent, raw_datachg, data_query]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: entry_record
     params:
       workflow: raw_dataent
-  - name: datasim::Call
+  - name: sim.data::Call
     output: change_records
     params:
       workflow: raw_datachg
@@ -27,7 +27,7 @@ steps:
         OR (ev.field_form = '*' AND ev.form NOT IN (SELECT g.field_form FROM form_fields g))
       with:
         event_dt: ev.event_dt
-  - name: datasim::Call
+  - name: sim.data::Call
     output: first_query
     params:
       workflow: data_query

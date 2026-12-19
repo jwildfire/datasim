@@ -4,14 +4,14 @@
 \alias{ds_workflows}
 \title{Load and validate the workflow files}
 \usage{
-ds_workflows(path = system.file("workflows", package = "datasim"))
+ds_workflows(path = system.file("workflows", package = "sim.data"))
 }
 \arguments{
 \item{path}{Folder holding the workflow files. Defaults to the workflows
 shipped with the package.}
 }
 \value{
-A \code{datasim_workflows} object: a list with \code{workflows} (named list
+A \code{sim_data_workflows} object: a list with \code{workflows} (named list
 of workflows), \code{tables} (declared leaf tables), \code{reference} (reference
 tables with their rows) and \code{path}.
 }
@@ -24,7 +24,10 @@ runs:
 \details{
 \itemize{
 \item workflow ids are unique and equal the file names;
-\item every step is \code{datasim::Sql} or \code{datasim::Call} with known parameters;
+\item every step is \code{sim.data::Sql} or \code{sim.data::Call} with known parameters
+(the names of datasim 0.1.x, \code{datasim::Sql} and \code{datasim::Call}, are
+still accepted in this release: they are rewritten to the new names with
+a deprecation warning);
 \item every called workflow exists;
 \item the declared \code{Reads}, \code{Appends}, \code{Calls} (and, for snapshot
 workflows, \code{Creates}) in \code{meta} equal

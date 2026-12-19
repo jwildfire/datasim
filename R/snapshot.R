@@ -9,7 +9,7 @@
 #' event is still ongoing). Every snapshot of a run is therefore a subset of
 #' every later one, apart from those date-dependent columns.
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @param as_of The snapshot date.
 #' @param engine_columns Keep the engine's columns `event_id` (which event
 #'   made the row) and `entered_dt` (when it was entered) as the last two
@@ -86,7 +86,7 @@ ds_snapshot <- function(run, as_of, engine_columns = TRUE) {
 
 #' Snapshots at several dates
 #'
-#' @param run A `datasim_run` from [ds_run()].
+#' @param run A `sim_data_run` from [ds_run()].
 #' @param dates Snapshot dates.
 #' @inheritParams ds_snapshot
 #' @return A list of snapshots (see [ds_snapshot()]) named by date, in date

@@ -12,9 +12,9 @@
 #     <script> has a relative src (no scheme, no leading //).
 #  3. Outside links rule: in non-vendor html, css, js and json, any absolute URL
 #     (scheme://...) or protocol-relative URL (//host) must start with
-#     https://jwildfire.github.io/datasim/ (the site itself). The one other
+#     https://jwildfire.github.io/sim.data/ (the site itself). The one other
 #     allowed form is an <a href="..."> in html pointing to
-#     https://github.com/jwildfire/datasim or a sub-page of it. Anywhere else
+#     https://github.com/jwildfire/sim.data or a sub-page of it. Anywhere else
 #     (src, fetch, import, css url(), comments, prose) a github.com URL fails.
 #  4. Every non-vendor html page has og:title, og:description, og:image, og:url
 #     and twitter:card tags; og:image and og:url start with the site URL.
@@ -40,13 +40,13 @@
 # 10. Our own notes in site/vendor/ (its *.md files) are served too: rules 3
 #     and 6 apply to them.
 # 11. Every non-vendor html page has, inside its <header>, an <a> whose href is
-#     exactly https://github.com/jwildfire/datasim and that has an aria-label
+#     exactly https://github.com/jwildfire/sim.data and that has an aria-label
 #     (the GitHub icon link to the site's own repository).
 
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SITE="$ROOT/site"
-BASE='https://jwildfire.github.io/datasim/'
+BASE='https://jwildfire.github.io/sim.data/'
 TMPF="$(mktemp)"
 trap 'rm -f "$TMPF"' EXIT
 fails=0
@@ -81,7 +81,7 @@ for f in $html_files; do
 
   # 11. GitHub icon link in the header
   hdr=$(printf '%s' "$content" | grep -oE '<header[ >].*</header>' | sed -E 's#</header>.*#</header>#' | head -n 1)
-  printf '%s' "$hdr" | grep -oE '<a [^>]*>' | grep -E 'href="https://github\.com/jwildfire/datasim"' | grep -qE 'aria-label="[^"]+"' \
+  printf '%s' "$hdr" | grep -oE '<a [^>]*>' | grep -E 'href="https://github\.com/jwildfire/sim\.data"' | grep -qE 'aria-label="[^"]+"' \
     || fail "$r: no GitHub repository link (exact href, with aria-label) inside <header>"
 
   # 1. CSP
@@ -164,8 +164,8 @@ for f in $text_files; do
   content=$(flat "$f")
   case "$f" in
     *.html)
-      # drop the one allowed form: <a ... href="https://github.com/jwildfire/datasim[/...]">
-      content=$(printf '%s' "$content" | sed -E 's#(<a[[:space:]][^>]*href=")https://github\.com/jwildfire/datasim(/[^"]*)?(")#\1\3#g')
+      # drop the one allowed form: <a ... href="https://github.com/jwildfire/sim.data[/...]">
+      content=$(printf '%s' "$content" | sed -E 's#(<a[[:space:]][^>]*href=")https://github\.com/jwildfire/sim\.data(/[^"]*)?(")#\1\3#g')
       ;;
   esac
   printf '%s' "$content" | grep -oE "[A-Za-z][A-Za-z0-9+.-]*://[^\"' )<>]*" | while IFS= read -r u; do

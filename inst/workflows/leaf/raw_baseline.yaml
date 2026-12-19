@@ -15,7 +15,7 @@ table:
     - {name: subjid, type: VARCHAR}
     - {name: scan_dt, type: DATE}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

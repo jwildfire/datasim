@@ -50,7 +50,7 @@ rec_leaf <- paste0(
   "    - {name: rep, type: INTEGER}\n",
   "    - {name: note, type: VARCHAR}\n",
   "steps:\n",
-  "  - name: datasim::Sql\n",
+  "  - name: sim.data::Sql\n",
   "    output: rows\n",
   "    params:\n",
   "      sql: |\n",

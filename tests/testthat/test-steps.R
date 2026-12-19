@@ -1,6 +1,6 @@
 call_step <- function(params, output = "go") {
   paste0(
-    "  - name: datasim::Call\n",
+    "  - name: sim.data::Call\n",
     "    output: ", output, "\n",
     "    params:\n",
     paste0("      ", params, collapse = "\n"), "\n"
@@ -9,14 +9,14 @@ call_step <- function(params, output = "go") {
 
 test_that("Sql runs each statement, traces it and honors when", {
   sql_steps <- paste0(
-    "  - name: datasim::Sql\n",
+    "  - name: sim.data::Sql\n",
     "    output: two\n",
     "    params:\n",
     "      sql: |\n",
     "        INSERT INTO rec BY NAME SELECT 'a' AS note, ev.event_id, ev.event_dt AS entered_dt FROM ev;\n",
     "        INSERT INTO rec BY NAME SELECT 'b' AS note, ev.event_id, ev.event_dt AS entered_dt\n",
     "        FROM ev CROSS JOIN range(2) t(i)\n",
-    "  - name: datasim::Sql\n",
+    "  - name: sim.data::Sql\n",
     "    output: never\n",
     "    params:\n",
     "      when: n_kids > 100\n",
@@ -33,7 +33,7 @@ test_that("Sql runs each statement, traces it and honors when", {
 })
 
 test_that("Sql outside a run is an error", {
-  expect_error(Sql("SELECT 1"), "no active datasim run")
+  expect_error(Sql("SELECT 1"), "no active sim.data run")
 })
 
 test_that("Call with as makes child ids, parent ids and event_log rows", {
@@ -169,8 +169,8 @@ chain_wf <- function(where) {
     "meta:\n  Type: event\n  ID: chain\n  Description: Calls itself.\n",
     "  Reads: [ev]\n  Appends: []\n  Calls: [chain, rec]\n",
     "steps:\n",
-    "  - name: datasim::Call\n    output: record\n    params:\n      workflow: rec\n",
-    "  - name: datasim::Call\n    output: again\n    params:\n      workflow: chain\n      as: link\n",
+    "  - name: sim.data::Call\n    output: record\n    params:\n      workflow: rec\n",
+    "  - name: sim.data::Call\n    output: again\n    params:\n      workflow: chain\n      as: link\n",
     "      where: \"", where, "\"\n"
   )
 }
@@ -220,7 +220,7 @@ test_that("ev.col in a correlated lookup reads the event, not the inner table", 
 
 test_that("Sql runs dollar-quoted and E'' strings that hold a semicolon", {
   sql_steps <- paste0(
-    "  - name: datasim::Sql\n",
+    "  - name: sim.data::Sql\n",
     "    output: two\n",
     "    params:\n",
     "      sql: |\n",

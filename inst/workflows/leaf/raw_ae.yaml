@@ -31,7 +31,7 @@ table:
     - {name: aest_dt, type: DATE}
     - {name: aeen_dt, type: DATE, description: Blank while the event is ongoing, and in a snapshot dated before it ends.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

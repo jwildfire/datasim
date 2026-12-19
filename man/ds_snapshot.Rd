@@ -7,7 +7,7 @@
 ds_snapshot(run, as_of, engine_columns = TRUE)
 }
 \arguments{
-\item{run}{A \code{datasim_run} from \code{\link[=ds_run]{ds_run()}}.}
+\item{run}{A \code{sim_data_run} from \code{\link[=ds_run]{ds_run()}}.}
 
 \item{as_of}{The snapshot date.}
 

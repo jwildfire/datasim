@@ -23,7 +23,7 @@ table:
     - {name: compdt, type: DATE, description: Last day on study.}
     - {name: mincreated_dts, type: TIMESTAMP}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

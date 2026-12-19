@@ -15,7 +15,7 @@ meta:
   Appends: []
   Calls: [participant_record]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: record
     params:
       workflow: participant_record

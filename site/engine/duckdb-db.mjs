@@ -1,4 +1,4 @@
-// The database interface datasim-engine.mjs expects, for a DuckDB-Wasm
+// The database interface sim.data-engine.mjs expects, for a DuckDB-Wasm
 // connection (AsyncDuckDBConnection in the browser, the blocking connection
 // in Node; both return Apache Arrow tables).
 //

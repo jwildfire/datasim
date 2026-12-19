@@ -1,4 +1,4 @@
-# Writing datasim workflows
+# Writing sim.data workflows
 
 This folder holds the workflows that simulate a study. This guide is for
 someone adding a domain: what a file looks like, what the engine does with
@@ -22,7 +22,7 @@ workflows/
   across all folders.
 - The folder is the level, and `meta: Type` must equal it.
 - Every workflow file is a valid 'workr' workflow (`meta`, then `steps`, each step
-  with `name`, `output` and `params`), and 'workr' runs it. The steps are datasim's.
+  with `name`, `output` and `params`), and 'workr' runs it. The steps are sim.data's.
 
 ## meta
 
@@ -45,10 +45,14 @@ sorted order or any order; they are compared as sets.
 
 There are no other steps and no R code in a workflow.
 
-### `datasim::Sql`
+Files written for datasim 0.1.x name the steps `datasim::Sql` and `datasim::Call`.
+This release still loads them: `ds_workflows()` rewrites them to the names below
+with a deprecation warning. A later release will refuse them.
+
+### `sim.data::Sql`
 
 ```yaml
-- name: datasim::Sql
+- name: sim.data::Sql
   output: rows
   params:
     sql: |
@@ -62,10 +66,10 @@ There are no other steps and no R code in a workflow.
 - `when`: optional boolean, evaluated once against the run parameters (bare names,
   for example `ae_rate > 0`). False skips the step.
 
-### `datasim::Call`
+### `sim.data::Call`
 
 ```yaml
-- name: datasim::Call
+- name: sim.data::Call
   output: conmed_records
   params:
     workflow: raw_conmeds                          # required: the callee's id
@@ -253,7 +257,7 @@ table:
     - {name: subject_nsv_src, type: VARCHAR, gsm: subject_nsv}   # gsm name where it differs
     - {name: end_dt, type: DATE, internal: true}                 # kept out of snapshots
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |
@@ -385,7 +389,7 @@ meta:
   Appends: []
   Calls: [raw_pd]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: deviation_slots
     params:
       workflow: raw_pd
@@ -430,7 +434,7 @@ table:
     - {name: description, type: VARCHAR, gsm: dvterm}
     - {name: deviationdate, type: TIMESTAMP, gsm: dvdtm}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |
@@ -454,7 +458,7 @@ step. The real step also passes `ie_failed_n` in `with`, which the eligibility
 Call reads; a simple domain needs only the `where`:
 
 ```yaml
-  - name: datasim::Call
+  - name: sim.data::Call
     output: protocol_deviations
     params:
       workflow: deviations

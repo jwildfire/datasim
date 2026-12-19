@@ -1,4 +1,4 @@
--- datasim random-draw macros.
+-- sim.data random-draw macros.
 --
 -- Every draw is a pure function of the run seed, an event id and a draw
 -- name. The seed is the only substitution: an engine replaces the token

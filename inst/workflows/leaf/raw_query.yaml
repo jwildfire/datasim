@@ -24,7 +24,7 @@ table:
     - {name: answered_dt, type: DATE, description: Blank in a snapshot dated before the answer.}
     - {name: closed_dt, type: DATE, description: Blank in a snapshot dated before the close.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

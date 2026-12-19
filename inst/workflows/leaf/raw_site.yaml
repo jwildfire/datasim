@@ -22,7 +22,7 @@ table:
     - {name: state, type: VARCHAR, gsm: State}
     - {name: country, type: VARCHAR, gsm: Country}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

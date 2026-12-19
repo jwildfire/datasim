@@ -11,14 +11,14 @@ meta:
   Appends: []
   Calls: [data_entry, raw_ae, raw_death]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: death_record
     params:
       workflow: raw_death
   # The fatal adverse event and its form entry share their draws: the entry
   # names the event's id (the death's id, then /ae:fatal) to draw the same
   # onset and entry lag.
-  - name: datasim::Call
+  - name: sim.data::Call
     output: fatal_adverse_event
     params:
       workflow: raw_ae
@@ -36,7 +36,7 @@ steps:
            WHERE t.fatal_n = u_int(ev.event_id, 'term', 1, (SELECT count(t2.fatal_n) FROM ae_terms t2)))
         entry_lag: >-
           CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: fatal_ae_entry
     params:
       workflow: data_entry

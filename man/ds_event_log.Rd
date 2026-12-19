@@ -7,7 +7,7 @@
 ds_event_log(run)
 }
 \arguments{
-\item{run}{A \code{datasim_run} from \code{\link[=ds_run]{ds_run()}}.}
+\item{run}{A \code{sim_data_run} from \code{\link[=ds_run]{ds_run()}}.}
 }
 \value{
 A data frame.

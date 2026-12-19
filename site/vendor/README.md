@@ -6,7 +6,7 @@ Files are copied at exact versions. Do not edit them by hand.
 ## DuckDB-Wasm 1.32.0 (in `duckdb-wasm/`)
 
 - Name: DuckDB-Wasm, npm package `@duckdb/duckdb-wasm`, exact version 1.32.0 (a stable release).
-- Source: the npm registry. The source repository is named in `hosts.md` at the root of the datasim repository.
+- Source: the npm registry. The source repository is named in `hosts.md` at the root of the sim.data repository.
 - Engine inside: DuckDB v1.4.3 (`SELECT version()` in the browser).
 - License: MIT (copyright DuckDB Foundation), in `duckdb-wasm/LICENSE`.
 - Files copied unchanged from the package's `dist/` folder:
@@ -37,7 +37,7 @@ Both wasm files are under GitHub's 100 MB per-file limit. A visitor's browser lo
 ## Study Builder table viewer 0.9.0 (in `study-builder/`)
 
 - Name: Study Builder, file `dist/study.viewer.js` (global `StudyViewer`).
-- Source: the Study Builder repository named in `hosts.md` at the root of the datasim repository, release v0.9.0, commit b86d6c45deaf547a9897c6f83e55cdf7686ac43e, file copied unchanged.
+- Source: the Study Builder repository named in `hosts.md` at the root of the sim.data repository, release v0.9.0, commit b86d6c45deaf547a9897c6f83e55cdf7686ac43e, file copied unchanged.
 - License: Apache-2.0, text in `study-builder/LICENSE`.
 - The file adds its own stylesheet to the page as a `<style>` element. The Demo page's content security policy allows exactly that stylesheet by its sha256 hash (`sha256-EOZGLqmvCtk44zwQO66XdSuLrr2xi05Y16sPPrQVRO4=`), not `unsafe-inline`. If the file is updated, the hash must be recomputed (the browser console names the new one).
 

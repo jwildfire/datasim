@@ -31,7 +31,7 @@ table:
     - {name: phase, type: VARCHAR}
     - {name: product, type: VARCHAR}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

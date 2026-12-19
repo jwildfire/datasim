@@ -21,7 +21,7 @@ table:
     - {name: status, type: VARCHAR}
     - {name: arm, type: VARCHAR, description: Treatment arm, Arm A or Arm B.}
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: rows
     params:
       sql: |

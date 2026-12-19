@@ -1,10 +1,12 @@
-Package: datasim
+Package: sim.data
 Type: Package
 Title: Simulate Clinical Trial Raw Data with Composable YAML Workflows and SQL
-Version: 0.1.1
+Version: 0.2.0
 Authors@R:
-    person("datasim authors", role = c("aut", "cre"),
+    person("sim.data authors", role = c("aut", "cre"),
            email = "noreply@users.noreply.github.com")
+URL: https://github.com/jwildfire/sim.data, https://jwildfire.github.io/sim.data/
+BugReports: https://github.com/jwildfire/sim.data/issues
 Description: Simulates the raw data of a clinical trial along a single
     calendar. Each row is produced by an event, such as a site activation,
     a participant or an adverse event, and carries both its event date

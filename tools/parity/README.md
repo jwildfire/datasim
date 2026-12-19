@@ -1,6 +1,6 @@
 # Parity check: JavaScript engine against R engine
 
-The Demo page runs the workflows in the browser with `site/engine/datasim-engine.mjs`
+The Demo page runs the workflows in the browser with `site/engine/sim.data-engine.mjs`
 on DuckDB-Wasm. This check shows that it makes exactly the rows the R package makes.
 It is local only: CI does not run it, and nothing here is part of the site or the R
 package.
@@ -66,6 +66,13 @@ The fixture's engine data is built on the fly by `fixture-engine.R` with the sam
 code (`tools/engine-json.R`) that writes `site/data/engine.json`.
 
 If R finds its packages in a library of your own, set `R_LIBS` for both commands.
+
+## Step names
+
+`node tools/parity/step-names.mjs` needs no packages and no R. It checks that the
+JavaScript engine runs a step named `sim.data::Sql` or `sim.data::Call`, still runs
+the datasim 0.1.x names `datasim::Sql` and `datasim::Call` the same way, and stops
+with an error on any other step name instead of skipping the step.
 
 ## When it fails
 

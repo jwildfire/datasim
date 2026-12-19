@@ -19,7 +19,7 @@ nothing.}
 The number of rows the statements changed.
 }
 \description{
-The first of the two step functions. 'workr' calls it as \code{datasim::Sql}
+The first of the two step functions. 'workr' calls it as \code{sim.data::Sql}
 from a workflow file. It runs inside \code{\link[=ds_run]{ds_run()}}, \code{\link[=ds_run_workflow]{ds_run_workflow()}} or
 \code{\link[=ds_snapshot]{ds_snapshot()}} and takes the database connection from the active run.
 The view \code{ev} holds the events the workflow is running over.

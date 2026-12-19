@@ -12,7 +12,7 @@ meta:
   Appends: []
   Calls: [raw_pd]
 steps:
-  - name: datasim::Call
+  - name: sim.data::Call
     output: deviation_slots
     params:
       workflow: raw_pd
@@ -29,7 +29,7 @@ steps:
            WHERE t.term_n = u_int(ev.event_id, 'term', 1, (SELECT count(*) FROM pd_terms)))
         entry_lag: >-
           CAST(floor(u(ev.event_id, 'entry_lag') * (2 * ev.entry_lag_mean * ev.site_lag_factor + 1)) AS INTEGER)
-  - name: datasim::Call
+  - name: sim.data::Call
     output: eligibility_deviation
     params:
       workflow: raw_pd

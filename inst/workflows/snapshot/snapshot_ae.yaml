@@ -9,7 +9,7 @@ meta:
   Calls: []
   Creates: [out_raw_ae]
 steps:
-  - name: datasim::Sql
+  - name: sim.data::Sql
     output: view
     params:
       sql: |
