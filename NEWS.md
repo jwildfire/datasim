@@ -1,3 +1,8 @@
+# datasim 0.1.1
+
+- Every page of the site now has a GitHub icon at the right of its header,
+  linking to the repository.
+
 # datasim 0.1.0
 
 First release.

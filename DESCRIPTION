@@ -1,7 +1,7 @@
 Package: datasim
 Type: Package
 Title: Simulate Clinical Trial Raw Data with Composable YAML Workflows and SQL
-Version: 0.1.0
+Version: 0.1.1
 Authors@R:
     person("datasim authors", role = c("aut", "cre"),
            email = "noreply@users.noreply.github.com")
